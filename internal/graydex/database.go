@@ -8,18 +8,15 @@ import (
 func CreateTable(db *sql.DB) {
 	create_table := `
 		CREATE TABLE IF NOT EXISTS "comics" (
-			"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-			"gcd_id" INTEGER NOT NULL,
+			"gcd_id" INTEGER NOT NULL PRIMARY KEY,
 			"barcode" INTEGER,
-			"title" TEXT,
-			"year" TEXT,
-			"issue" TEXT,
 			"slabbed" INTEGER,
 			"grade" TEXT,
 			"supplier" TEXT,
 			"cost" FLOAT,
 			"purchased" TIMESTAMP,
-			"tags" TEXT
+			"tags" TEXT,
+			"notes" TEXT
 		);`
 	query, err := db.Prepare(create_table)
 	if err != nil {
@@ -32,36 +29,31 @@ func CreateTable(db *sql.DB) {
 func AddComic(db *sql.DB, newComic comic) {
 	stmt, _ := db.Prepare(`
 	    INSERT INTO comics (
-			id,
 			gcd_id,
 			barcode,
-			title,
-			year,
-			issue,
 			slabbed,
 			grade,
 			supplier,
 			cost,
 			purchased,
-			tags
+			tags,
+			notes
 		)
 		VALUES (
-			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	stmt.Exec(
-		nil,
 		newComic.gcd_id,
 		newComic.barcode,
-		newComic.title,
-		newComic.year,
-		newComic.issue,
 		newComic.slabbed,
 		newComic.grade,
 		newComic.supplier,
 		newComic.cost,
 		newComic.purchased,
-		newComic.tags)
+		newComic.tags,
+		newComic.notes,
+	)
 	defer stmt.Close()
-	fmt.Printf("[*] Added ID: %v Barcode: %v \n", newComic.id, newComic.barcode)
+	fmt.Printf("[*] Added ID: %v Barcode: %v \n", newComic.gcd_id, newComic.barcode)
 }
 
 func QueryByBarcode(db *sql.DB, barcode string) []comic {
@@ -82,7 +74,7 @@ func QueryByBarcode(db *sql.DB, barcode string) []comic {
 
 	for rows.Next() {
 		aComic := comic{}
-		err = rows.Scan(&aComic.title)
+		err = rows.Scan(&aComic.gcd_id)
 		if err != nil {
 			fmt.Printf("[*] %s\n", err)
 		}
