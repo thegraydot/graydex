@@ -1,32 +1,90 @@
-run:
-	@go run cmd/graydex/main.go -v
+SHELL := /bin/bash
 
-clean:
-	./scripts/build_clean.sh
+BINARY  := graydex
+MODULE  := github.com/thegraydot/graydex
+VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
+LDFLAGS := -s -w -X $(MODULE)/cmd.Version=$(VERSION)
 
-install_golang_deps:
-	@go get ./internal/graydex
+TAG ?= $(shell git describe --tags --abbrev=0 2>/dev/null)
 
-update_golang_packages:
-	@go get -u ./...; go mod tidy
+.PHONY: help
+help: ## Show this help message
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
-format:
-	@gofmt -l .
+# BUILD
+.PHONY: build
+build: ## Build the binary to dist/
+	@go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY) .
 
-test:
-	@go test -v ./internal/graydex
+.PHONY: snapshot
+snapshot: ## Build a snapshot release with goreleaser
+	@goreleaser release --snapshot --clean
 
-coverage:
-	@go test -cover ./internal/graydex
+# LINT
+.PHONY: fmt
+fmt: ## Format source files
+	@gofmt -w .
 
-build_linux:
-	./scripts/build_linux.sh
+.PHONY: fmt_check
+fmt_check: ## Check source files are formatted
+	@out="$$(gofmt -l .)"; \
+	if [[ -n "$$out" ]]; then \
+	  printf 'These files are not gofmt-clean:\n%s\n' "$$out" >&2; \
+	  exit 1; \
+	fi
 
-build_windows:
-	./scripts/build_windows.sh
+.PHONY: mod_check
+mod_check: ## Check go.mod and go.sum are tidy
+	@go mod tidy && git diff --exit-code go.mod go.sum
 
-build_darwin:
-	./scripts/build_darwin.sh
+.PHONY: vet
+vet: ## Run go vet
+	@go vet ./...
 
-release:
-	./scripts/git_tag_and_release.sh
+# TEST
+.PHONY: test
+test: ## Run tests with the race detector
+	@go test -race -count=1 ./...
+
+.PHONY: test_coverage
+test_coverage: ## Run tests with a coverage report (internal/ only; cmd/ is wiring)
+	@go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+	@go tool cover -func=coverage.out
+	@rm coverage.out
+
+# The binary embeds internal/web/templates, so validating the embedded content
+# means rendering it. The web package's tests are the only thing that does.
+.PHONY: check
+check: ## Validate the embedded web templates render
+	@go test -race -count=1 ./internal/web/...
+
+# GET
+.PHONY: get_changelog
+get_changelog: ## Print release notes for TAG to stdout (override with TAG=v1.0.0)
+	@tag="$(TAG)"; tag="$${tag#v}"; \
+	if [[ -z "$$tag" ]]; then \
+	  printf 'get_changelog: TAG is empty; pass TAG=v1.0.0 or create a git tag\n' >&2; \
+	  exit 1; \
+	fi; \
+	notes="$$(awk -v tag="$$tag" ' \
+	  /^## / { if (found) exit; if (index($$0,"## "tag" ")==1 || $$0=="## "tag) found=1; next } \
+	  found { lines[n++]=$$0 } \
+	  END { \
+	    s=0; while (s<n && lines[s]~/^[[:space:]]*$$/) s++; \
+	    e=n-1; while (e>=s && lines[e]~/^[[:space:]]*$$/) e--; \
+	    for (i=s;i<=e;i++) print lines[i] \
+	  }' CHANGELOG.md)"; \
+	if [[ -z "$$notes" ]]; then \
+	  printf 'get_changelog: no CHANGELOG entry for %s\n' "$$tag" >&2; \
+	  exit 1; \
+	fi; \
+	printf '%s\n' "$$notes"
+
+# TASKS
+.PHONY: ci
+ci: fmt_check mod_check vet test ## Run all CI checks locally
+
+.PHONY: clean
+clean: ## Remove build artefacts
+	@rm -rf dist/ coverage.out
