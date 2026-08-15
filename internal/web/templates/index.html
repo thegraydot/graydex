@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Title}}</title>
+<style>
+{{.AppCSS}}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">graydex</span>
+  <span class="logo-sep">/</span>
+  <span style="color:var(--muted);font-size:12px">collection export</span>
+  <span class="export-date">{{.ExportedAt}}</span>
+</header>
+
+<div class="tabs" id="tabs"></div>
+
+<main id="main"></main>
+
+<footer>
+  <strong>graydex</strong>
+  <span>- schema-driven collection tracker</span>
+</footer>
+
+<script>
+const DATA = {{.DataJSON}};
+{{.AppJS}}
+</script>
+</body>
+</html>
