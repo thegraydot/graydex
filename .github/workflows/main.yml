@@ -1,0 +1,32 @@
+name: Main
+
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - ".github/workflows/**"
+      - "**.go"
+      - "internal/web/templates/**"
+      - go.mod
+      - go.sum
+      - .goreleaser*.yml
+      - .gpipe.yml
+      - Makefile
+
+concurrency:
+  group: main-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml
+  test:
+    uses: ./.github/workflows/test.yml
+  prerelease:
+    uses: ./.github/workflows/prerelease.yml
+    needs: [lint, test]
+    secrets: inherit
