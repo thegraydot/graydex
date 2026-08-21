@@ -4,120 +4,126 @@
 
 ![Release Version](https://img.shields.io/github/v/release/thegraydot/graydex?style=flat&logo=github) ![Release downloads](https://img.shields.io/github/downloads/thegraydot/graydex/total?label=downloads&logo=github)
 
-![Go Version](https://img.shields.io/github/go-mod/go-version/thegraydot/graydex?logo=go) ![Code Coverage](https://img.shields.io/badge/Coverage-83.6%25-blue?logo=go)
+![Go Version](https://img.shields.io/github/go-mod/go-version/thegraydot/graydex?logo=go) ![Code Coverage](https://img.shields.io/badge/Coverage-83.7%25-blue?logo=go)
 
-A CLI tool for tracking any personal collection. You define the schema, graydex handles storage, import, export, and a self-contained web view.
+Track any personal collection from a schema you define.
 
-## Install
+## What
 
-```text
+- A **collection** is a directory under `~/.graydex` holding a TOML schema and a SQLite database
+- A **schema** is your field definitions; graydex manages only the `id` column, every other column is yours
+- Import from CSV or JSON, export to CSV, JSON, or a self-contained static web site
+- No server, no account, and no fixed idea of what a "collection" is
+
+## Installation
+
+Download a pre-built binary from the [releases page](https://github.com/thegraydot/graydex/releases), or install from source:
+
+```sh
 go install github.com/thegraydot/graydex@latest
 ```
 
 ## Quick start
 
-```text
-# Create a collection
-graydex schema init comics
+Create the collection:
 
-# Define your fields
-$EDITOR ~/.graydex/comics/schema.toml
-
-# Import your data
-graydex import comics comics.csv
-
-# Generate a web page
-graydex export web
+```sh
+graydex schema init records
 ```
 
-## How it works
-
-Each collection lives in its own directory under `~/.graydex`:
-
-```text
-~/.graydex/
-  comics/
-    schema.toml   <- your field definitions
-    comics.db     <- SQLite database
-```
-
-The database is a plain SQLite file. Open it in DBeaver, the `sqlite3` CLI, or anything else to browse, edit, or query it directly. graydex does not try to replace those tools.
-
-The only column graydex manages is `id`, a UUID. Every other column comes from your schema.
-
-## Commands
-
-```text
-graydex schema init <name>        Create a new collection schema
-graydex schema list               List all collections
-graydex schema validate <name>    Check a schema is valid
-
-graydex import <collection> <file>    Import from CSV or JSON
-
-graydex export csv <collection>       Export to CSV
-graydex export json <collection>      Export to JSON
-graydex export web                    Generate a static web page
-
-graydex version                   Print the version
-graydex --verbose <command>       Verbose output on any command
-```
-
-## Schema
+Replace `~/.graydex/records/schema.toml` with:
 
 ```toml
 [collection]
-name         = "tcg-singles"
-display_name = "TCG Singles"
+name         = "records"
+display_name = "Records"
 
-# Derive each item's UUID from these fields so re-importing the same
-# file skips rows that already exist instead of duplicating them.
-id_fields = ["set_name", "card_name", "foil"]
+id_fields = ["artist", "title"]
 
 [[fields]]
-name     = "card_name"
+name     = "artist"
 type     = "string"
 required = true
 web      = true
 
 [[fields]]
-name     = "set_name"
+name     = "title"
 type     = "string"
 required = true
 web      = true
 
 [[fields]]
-name   = "rarity"
+name   = "format"
 type   = "enum"
-values = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
+values = ["LP", "EP", "Single"]
 web    = true
-
-[[fields]]
-name    = "foil"
-type    = "bool"
-default = false
-web     = true
 
 [[fields]]
 name    = "quantity"
 type    = "int"
 default = 1
 web     = true
-
-[[fields]]
-name = "purchase_price"
-type = "float"
-web  = true
-
-[[fields]]
-name = "tcg_url"
-type = "url"
-web  = true
-
-[[fields]]
-name = "notes"
-type = "string"
-web  = false
 ```
+
+Save this as `records.csv`:
+
+```text
+artist,title,format,quantity
+Fleetwood Mac,Rumours,LP,1
+Portishead,Dummy,LP,2
+Aphex Twin,Windowlicker,Single,1
+```
+
+Import it, then build the site:
+
+```sh
+$ graydex import records records.csv
+Imported 3 item(s) into Records
+
+$ graydex export web
+Exported 1 collection(s) to graydex-export/index.html
+```
+
+Open `graydex-export/index.html` in a browser. Run the same import again and nothing is duplicated:
+
+```sh
+$ graydex import records records.csv
+Imported 0 item(s) into Records, skipped 3 duplicate(s)
+```
+
+That is the `id_fields` line doing its work. See [deterministic ids](#deterministic-ids).
+
+## How it works
+
+Each collection is a directory under `~/.graydex`:
+
+```text
+~/.graydex/
+  records/
+    schema.toml   <- your field definitions
+    records.db    <- SQLite database
+```
+
+The database is a plain SQLite file holding one table, named after the collection. Open it in DBeaver, the `sqlite3` CLI, or anything else to browse, edit, or query it directly:
+
+```sh
+sqlite3 ~/.graydex/records/records.db "SELECT artist, title FROM records ORDER BY artist;"
+```
+
+## Schema
+
+A schema has one `[collection]` table and any number of `[[fields]]` entries.
+
+### Collection options
+
+| Option | Description |
+|---|---|
+| `name` | Collection id, matches the directory name |
+| `display_name` | Human-readable name, shown in the web export |
+| `id_fields` | Fields whose values derive each row's id |
+| `id_strategy` | `hash` (default) or `composite` |
+
+Unknown keys are rejected, so a misspelled `id_feilds` fails validation instead of silently disabling deterministic ids.
 
 ### Field types
 
@@ -131,6 +137,8 @@ web  = false
 | `date` | Date in YYYY-MM-DD format |
 | `url` | URL, rendered as a clickable link in the web export |
 
+Import rejects any value that does not match its declared type. Where real data is irregular, type the field as `string` rather than losing rows: issue numbers like `4 (204)`, or purchase dates recorded as `YYYY-MM`, will never parse as `int` or `date`.
+
 ### Field options
 
 | Option | Description |
@@ -140,20 +148,41 @@ web  = false
 | `default` | Value used when the field is blank |
 | `values` | Required for `enum`, defines the allowed list |
 
+`web = false` is how you keep things out of the page you share. Prices, suppliers and order numbers usually belong in the database but not in the export.
+
 ### Deterministic ids
 
-Without `id_fields`, every import creates new rows with random UUIDs, so importing the same file twice duplicates everything.
-
-Set `id_fields` to the columns that uniquely identify an item, and each row's UUID is derived from those values instead. Re-running the same import then skips rows that already exist. Duplicates within a single file are skipped too.
+Without `id_fields`, every import creates new rows with random UUIDs, so importing the same file twice duplicates everything. Set `id_fields` to the columns that uniquely identify an item and each row's id is derived from those values instead, so re-running an import skips rows that already exist.
 
 ```toml
-id_fields = ["set_name", "card_name", "foil"]
+id_fields = ["artist", "title"]
 ```
 
-The `--id` flag overrides this for a single run:
+`id_strategy` controls how those values become a UUIDv5:
+
+| Strategy | Hash input | Use when |
+|---|---|---|
+| `hash` (default) | The values, joined with a control character | Anything |
+| `composite` | The values, joined with `_` | You want the key reproducible outside graydex |
+
+`composite` exists so that input is a readable key you can document and regenerate elsewhere:
+
+```toml
+id_strategy = "composite"
+id_fields   = ["set_name", "card_number", "treatment"]
+```
 
 ```text
-graydex import tcg-singles cards.csv --id set_name,card_name
+AZEROTH_001_orig   ->   8d0974cf-f385-52b6-bd9e-7298d4e3c16a
+{SET}_{NUMBER}_{TREATMENT}
+```
+
+**Only use `composite` when your id values cannot contain underscores.** Because the parts are joined with `_`, the values `["x_y", "z"]` and `["x", "y_z"]` both produce the key `x_y_z` and therefore the same id, so the second row is skipped as a duplicate. Set codes, zero-padded numbers and fixed treatment codes are safe; free text is not. The default `hash` strategy has no such restriction.
+
+The `--id` flag overrides `id_fields` for a single run:
+
+```sh
+graydex import records records.csv --id artist,title
 ```
 
 ### Extending a schema
@@ -162,14 +191,19 @@ Add a new field to `schema.toml` and run any command. The new column is migrated
 
 ## Importing
 
-```text
-graydex import comics comics.csv
-graydex import comics comics.json
+```sh
+graydex import records records.csv
+graydex import records records.json
 ```
 
-The format is inferred from the file extension. A `.json` file must contain an array of objects; anything else is parsed as CSV.
+The format is inferred from the file extension. A `.json` file must contain an array of objects, anything else is parsed as CSV. For CSV, graydex detects whether the first row is a header by matching column names against your schema, overridden with `--header` or `--no-header`. Unknown columns and keys are ignored, as is any incoming `id` value.
 
-For CSV, graydex detects whether the first row is a header by matching column names against your schema. Override with `--header` or `--no-header`.
+**Import only ever adds.** It never updates an existing row. If you change data that is already imported, the row with that id is skipped, not overwritten. To apply edits in bulk, delete the database and re-import:
+
+```sh
+rm ~/.graydex/records/records.db
+graydex import records records.csv
+```
 
 **Import is all-or-nothing.** Every row is validated before anything is written. If any row fails, nothing is imported and every error is listed with its row number:
 
@@ -182,60 +216,57 @@ Import aborted: 2 row(s) failed validation, nothing was written
 Fix the input data and run the import again.
 ```
 
-Unknown columns and keys are ignored. Any incoming `id` value is ignored; graydex generates its own.
-
 ## Exporting
 
-```text
-graydex export csv comics
-graydex export csv comics --output backup.csv
-
-graydex export json comics
-
-graydex export web
-graydex export web --output ./site
-graydex export web --collections comics,tcg-singles
+```sh
+graydex export csv records     # -> records.csv
+graydex export json records    # -> records.json
+graydex export web             # -> graydex-export/index.html
 ```
 
-The web export produces a self-contained `index.html` containing every collection, with all styling and data inlined. It has no external dependencies, so it works offline and needs no build step.
+| Flag | Applies to | Description |
+|---|---|---|
+| `--output` | all | Destination file, or directory for `web` |
+| `--collections` | `web` | Limit which collections the site includes |
+| `--summarise` | `web` | Group identical rows, drop the id column, sum `quantity` |
 
-Features: a table view and a card view, sortable columns, per-column filters (dropdowns for enum fields), a global search box, and pagination. It is responsive down to phone width and includes a print stylesheet. Only fields marked `web = true` are included.
+The web export is a single self-contained `index.html` holding every collection, with all styling and data inlined. It has a table view and a card view, sortable columns, per-column filters (dropdowns for enum fields), a global search box, and pagination. It has no external dependencies, works offline, is responsive down to phone width, and includes a print stylesheet. Only fields marked `web = true` are included.
 
-### Deploying
+`--summarise` matters when your schema models one row per purchase. If the same booster box was bought twice in different orders, the two rows differ only in price, date and order number, all of which are `web = false`, so the plain export shows two identical-looking rows. With `--summarise` they become one row with `quantity` 2.
 
-The output directory can be served by any static host with no configuration. A `.nojekyll` file is written alongside `index.html` so GitHub Pages serves the directory verbatim rather than running Jekyll over it.
-
-```text
-graydex export web --output ./site
-```
-
-To publish on GitHub Pages, commit the output directory and point Pages at it, or push it to a `gh-pages` branch. The same directory works unchanged on Netlify, Cloudflare Pages, Vercel, or an S3 bucket. You can also just open `index.html` from disk in a browser.
+The output directory can be served by any static host with no configuration, and a `.nojekyll` file is written alongside `index.html` so GitHub Pages serves the directory verbatim rather than running Jekyll over it. You can also just open `index.html` from disk.
 
 ## Example schemas
 
-The `examples/` directory has ready-to-edit schemas:
+The [`examples/`](examples/) directory holds working schemas, each demonstrating a different way to model a collection. Copy one to `~/.graydex/<name>/schema.toml` and edit it.
 
-- `comics.toml` - comic books, matching a typical export CSV
-- `tcg-singles.toml` - single trading cards
-- `tcg-sealed.toml` - sealed product
+| Schema | Model | Shows |
+|---|---|---|
+| [`comics.toml`](examples/comics.toml) | One row per comic | Typing irregular real-world data as `string` to keep it importable |
+| [`wow-tcg-singles.toml`](examples/wow-tcg-singles.toml) | One row per card, as a checklist | `id_strategy = "composite"`, and `quantity` defaulting to 0 so an imported set starts as a want-list |
+| [`wow-tcg-sealed.toml`](examples/wow-tcg-sealed.toml) | One row per purchase | Putting `order_id` in `id_fields` so repeat purchases stay distinct, and `web = false` on prices |
 
-Copy one to `~/.graydex/<name>/schema.toml` and edit it.
+The two WoW TCG schemas are deliberate opposites, and choosing between them is the main decision you make when writing a schema. A checklist answers "which do I still need"; a purchase log answers "what did this cost me". Neither answers the other well.
 
-## Dependencies
+## Commands
 
-| Package | Purpose |
-|---|---|
-| `github.com/BurntSushi/toml` | Schema file parsing |
-| `github.com/spf13/cobra` | CLI framework |
-| `modernc.org/sqlite` | Pure-Go SQLite driver, no CGO |
+```sh
+graydex schema init <name>              # create a new collection schema
+graydex schema list                     # list all collections
+graydex schema validate <name>          # check a schema is valid
+graydex import <collection> <file>      # import from CSV or JSON
+graydex export csv|json <collection>    # export a collection
+graydex export web                      # build the static site
+graydex version                         # print the version
+```
 
-Everything else is the Go standard library.
+Every command takes `--help` for its full flag list, and `--verbose` for detail on what it is doing.
 
 ## Development
 
-```text
-make help           List all targets
-make ci             fmt_check, mod_check, vet, test
-make build          Build to dist/graydex
-make test           Run tests with the race detector
+```sh
+make help      # list all targets
+make ci        # fmt_check, mod_check, vet, test
+make build     # build to dist/graydex
+make check     # validate the embedded web templates
 ```

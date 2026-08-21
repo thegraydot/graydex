@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -102,8 +104,21 @@ func Load(path string) (*Collection, error) {
 	}
 
 	var doc schemaDoc
-	if _, err := toml.DecodeFile(path, &doc); err != nil {
+	md, err := toml.DecodeFile(path, &doc)
+	if err != nil {
 		return nil, fmt.Errorf("decoding schema: %w", err)
+	}
+
+	// A key the decoder did not recognise is almost always a typo, and silently
+	// ignoring it loses data in a way that surfaces much later. A misspelled
+	// id_fields is the motivating case: the schema still loads, ids fall back to
+	// random UUIDs, and every re-import duplicates the whole file.
+	if undecoded := md.Undecoded(); len(undecoded) > 0 {
+		keys := make([]string, 0, len(undecoded))
+		for _, k := range undecoded {
+			keys = append(keys, strconv.Quote(k.String()))
+		}
+		return nil, fmt.Errorf("%w: unknown key(s): %s", ErrInvalidSchema, strings.Join(keys, ", "))
 	}
 
 	c := Collection{

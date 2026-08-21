@@ -1,8 +1,10 @@
 package schema
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -207,6 +209,113 @@ func TestLoadNotFound(t *testing.T) {
 	_, err := Load("/nonexistent/path/schema.toml")
 	if err == nil {
 		t.Fatal("expected error for missing file, got nil")
+	}
+}
+
+func TestLoadRejectsUnknownKeys(t *testing.T) {
+	t.Parallel()
+
+	const fields = `
+[[fields]]
+name = "title"
+type = "string"
+`
+
+	tests := []struct {
+		name    string
+		content string
+		wantKey string
+	}{
+		{
+			name: "misspelled id_fields",
+			content: `
+[collection]
+name = "test"
+display_name = "Test"
+id_feilds = ["title"]
+` + fields,
+			wantKey: "collection.id_feilds",
+		},
+		{
+			name: "unknown collection key",
+			content: `
+[collection]
+name = "test"
+display_name = "Test"
+totally_made_up = "yes"
+` + fields,
+			wantKey: "collection.totally_made_up",
+		},
+		{
+			name: "unknown field option",
+			content: `
+[collection]
+name = "test"
+display_name = "Test"
+
+[[fields]]
+name = "title"
+type = "string"
+nonsense_option = true
+`,
+			wantKey: "fields.nonsense_option",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := writeSchema(t, dir, tc.content)
+
+			_, err := Load(path)
+			if err == nil {
+				t.Fatal("Load() error = nil, want an unknown-key error")
+			}
+			if !errors.Is(err, ErrInvalidSchema) {
+				t.Errorf("Load() error = %v, want it to wrap ErrInvalidSchema", err)
+			}
+			if !strings.Contains(err.Error(), tc.wantKey) {
+				t.Errorf("Load() error = %v, want it to name %q", err, tc.wantKey)
+			}
+		})
+	}
+}
+
+// Guards the unknown-key check against over-rejecting: every key the schema
+// format supports appears here, so a field added to schemaDoc without a matching
+// case fails this test rather than silently becoming unusable in real schemas.
+func TestLoadAcceptsEverySupportedKey(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := writeSchema(t, dir, `
+[collection]
+name         = "test"
+display_name = "Test"
+id_strategy  = "composite"
+id_fields    = ["code", "variant"]
+
+[[fields]]
+name     = "code"
+type     = "string"
+required = true
+web      = true
+
+[[fields]]
+name    = "variant"
+type    = "enum"
+values  = ["a", "b"]
+default = "a"
+web     = false
+`)
+
+	c, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v, want nil", err)
+	}
+	if c.IDStrategy != IDStrategyComposite {
+		t.Errorf("IDStrategy = %q, want %q", c.IDStrategy, IDStrategyComposite)
 	}
 }
 

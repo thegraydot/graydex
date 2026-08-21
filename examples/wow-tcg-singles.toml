@@ -1,0 +1,195 @@
+# Schema for a WoW TCG single-card collection, used as a set-completion checklist.
+#
+# The model is one row per distinct card (not per purchase): add the whole set
+# with quantity 0, then raise quantity as you acquire cards. Identity is the card
+# itself, so order_id/purchase fields are optional provenance, not part of the id.
+#
+# Copy to ~/.graydex/wow-tcg-singles/schema.toml and edit to suit.
+
+[collection]
+name         = "wow-tcg-singles"
+display_name = "WoW TCG Singles"
+
+# The id is a UUIDv5 hashed from the composite key set_name_card_number_treatment
+# (e.g. "AZEROTH_001_orig"). id_fields lists the three components in the exact
+# order they join. No order_id: a checklist entry for a card you do not own yet
+# has no purchase.
+id_strategy = "composite"
+id_fields = [
+    "set_name",
+    "card_number",
+    "treatment",
+]
+
+[[fields]]
+name     = "card_name"
+type     = "string"
+required = true
+web      = true
+
+[[fields]]
+name     = "set_name"
+type     = "string"
+required = true
+web      = true
+
+[[fields]]
+name   = "block"
+type   = "enum"
+values = [
+    "Azeroth Block",
+    "Burning Crusade Block",
+    "Drums of War Block",
+    "Scourgewar Block",
+    "Worldbreaker Block",
+    "Aftermath Block",
+    "Timewalkers Block",
+]
+web    = true
+
+[[fields]]
+name = "card_number"
+type = "string"
+web  = true
+
+[[fields]]
+name   = "rarity"
+type   = "enum"
+values = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Loot", "Promo"]
+web    = true
+
+# Card type line exactly as printed, e.g. "Ally", "Ability", or a hero line reading
+# "Hero - Dwarf Priest - 26" (the source data separates those parts with em dashes,
+# not hyphens, so match on the words rather than the punctuation).
+[[fields]]
+name = "card_type"
+type = "string"
+web  = true
+
+# Descriptive card attributes. Enrichment, not identity: these describe the card
+# but none of them are part of the id.
+
+[[fields]]
+name = "subtype"
+type = "string"
+web  = true
+
+[[fields]]
+name = "subtype2"
+type = "string"
+web  = true
+
+[[fields]]
+name = "faction"
+type = "string"
+web  = true
+
+# Comma-separated class icons, e.g. "Hunter" or "Druid, Mage, Rogue".
+[[fields]]
+name = "class_icons"
+type = "string"
+web  = true
+
+[[fields]]
+name = "cost"
+type = "string"
+web  = true
+
+[[fields]]
+name = "artist"
+type = "string"
+web  = true
+
+# Rules text as HTML markup (<b>/<i>/<p>/<br>) with game icons as {token}s
+# (e.g. "{pay}", "{exhaust}"). Braces are used as the delimiter because the card
+# text itself contains colons and parentheses, but never braces.
+[[fields]]
+name = "rules"
+type = "string"
+web  = true
+
+[[fields]]
+name = "flavour"
+type = "string"
+web  = true
+
+# Printing variant, and part of the id:
+# orig = original, foil = foil, exta = extended art, over = giant/oversize,
+# sket = sketch (a distinct printing from extended art; some cards have both),
+# loot = loot card (a copy of a normal card; keeps that card's printed rarity),
+# alta = alternate art. NOT the same as extended art: an alternate art is a separate
+#   tournament/promo printing (Realm Qualifier Winner, Realm Champs Top 16, a regional
+#   mailing) and the same card also has a normal extended art, so folding the two
+#   together would collide. Among the scarcest printings in the game.
+# Each variant is a distinct row, so treatment is part of the id.
+[[fields]]
+name    = "treatment"
+type    = "enum"
+values  = ["orig", "foil", "exta", "over", "sket", "loot", "alta"]
+default = "orig"
+web     = true
+
+# Physical condition of the copy you own (blank until owned). For graded cards
+# the grade below usually supersedes this.
+[[fields]]
+name   = "condition"
+type   = "enum"
+values = ["Mint", "Near Mint", "Lightly Played", "Moderately Played", "Heavily Played", "Damaged"]
+web    = true
+
+# Grading company. "Raw" means ungraded/loose; the checklist defaults to Raw.
+[[fields]]
+name    = "grader"
+type    = "enum"
+values  = ["Raw", "PSA", "BGS", "CGC", "SGC"]
+default = "Raw"
+web     = true
+
+# Numeric grade for slabbed cards, e.g. "10", "9.5". Blank for raw cards.
+[[fields]]
+name = "grade"
+type = "string"
+web  = true
+
+[[fields]]
+name    = "language"
+type    = "string"
+default = "English"
+web     = true
+
+# How many you own. Default 0 so an imported set starts as a "want" list.
+[[fields]]
+name    = "quantity"
+type    = "int"
+default = 0
+web     = true
+
+[[fields]]
+name = "purchase_price"
+type = "float"
+web  = false
+
+[[fields]]
+name = "purchase_date"
+type = "date"
+web  = false
+
+[[fields]]
+name = "supplier"
+type = "string"
+web  = false
+
+[[fields]]
+name = "order_id"
+type = "string"
+web  = false
+
+[[fields]]
+name = "tcg_url"
+type = "url"
+web  = true
+
+[[fields]]
+name = "notes"
+type = "string"
+web  = false

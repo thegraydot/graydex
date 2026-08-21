@@ -1,4 +1,4 @@
-// Package main is the entry point for graydex.
+// Command graydex tracks personal collections defined by a TOML schema.
 package main
 
 import "github.com/thegraydot/graydex/cmd"

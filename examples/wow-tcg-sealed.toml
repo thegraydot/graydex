@@ -1,0 +1,128 @@
+# Schema for a WoW TCG sealed product collection, modelled per purchase.
+#
+# This is the deliberate opposite of wow-tcg-singles.toml. There, identity is the
+# card, so one row means "this printing exists and I own N of it". Here identity is
+# the purchase, so buying the same booster box from two sellers gives two rows,
+# each with its own price, date and supplier. Pick the model that matches the
+# question you want to answer: "which cards am I missing" wants a checklist,
+# "what did this cost me" wants a purchase log.
+#
+# Copy to ~/.graydex/wow-tcg-sealed/schema.toml and edit to suit.
+
+[collection]
+name         = "wow-tcg-sealed"
+display_name = "WoW TCG Sealed"
+
+# order_id is what makes this a purchase log: without it, re-buying the same
+# product in the same language would hash to an existing id and be skipped as a
+# duplicate. Quantity then aggregates within one order, not across all time.
+id_fields = [
+    "set_name",
+    "product_name",
+    "language",
+    "order_id"
+]
+
+[[fields]]
+name     = "product_name"
+type     = "string"
+required = true
+web      = true
+
+# Required, so products with no natural set (sleeves, playmats) need a placeholder
+# such as "Accessories" rather than being left blank.
+[[fields]]
+name     = "set_name"
+type     = "string"
+required = true
+web      = true
+
+# Left blank for anything outside the standard block structure, such as raid decks
+# and Darkmoon Faire products.
+[[fields]]
+name   = "block"
+type   = "enum"
+values = [
+    "Azeroth Block",
+    "Burning Crusade Block",
+    "Drums of War Block",
+    "Scourgewar Block",
+    "Worldbreaker Block",
+    "Aftermath Block",
+    "Timewalkers Block"
+]
+web    = true
+
+[[fields]]
+name     = "product_type"
+type     = "enum"
+values   = [
+    "Booster Box",
+    "Booster Pack",
+    "Bundle",
+    "Starter Deck",
+    "Theme Deck",
+    "Tin",
+    "Special Set",
+    "Display",
+    "Raid Deck",
+    "Sleeves",
+    "Treasure Pack",
+    "Epic Collection"
+]
+required = true
+web      = true
+
+[[fields]]
+name    = "language"
+type    = "string"
+default = "English"
+web     = true
+
+# Whether the product is still factory sealed. Opening one is a state change on
+# the same purchase, so this is a field rather than a separate row.
+[[fields]]
+name    = "sealed"
+type    = "bool"
+default = true
+web     = true
+
+# How many of this product the order contained.
+[[fields]]
+name    = "quantity"
+type    = "int"
+default = 1
+web     = true
+
+# Landed cost per unit: item price plus shipping, tax and import charges, in a
+# single currency. There is no currency field, so convert on the way in and keep
+# the original amount in notes if it matters.
+#
+# The purchase fields below are all web = false: the exported site is the part you
+# share, and what you paid is usually not for sharing.
+[[fields]]
+name = "purchase_price"
+type = "float"
+web  = false
+
+[[fields]]
+name = "purchase_date"
+type = "date"
+web  = false
+
+[[fields]]
+name = "supplier"
+type = "string"
+web  = false
+
+# Required because it is part of the id: a row with no order is not a purchase.
+[[fields]]
+name     = "order_id"
+type     = "string"
+required = true
+web      = false
+
+[[fields]]
+name = "notes"
+type = "string"
+web  = false

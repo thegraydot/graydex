@@ -75,7 +75,7 @@ func newSchemaValidateCmd() *cobra.Command {
 			Verbosef("loading schema from %s", schemaPath)
 			c, err := schema.Load(schemaPath)
 			if err != nil {
-				return fmt.Errorf("schema invalid: %w", err)
+				return err
 			}
 			Verbosef("schema parsed: %d field(s), id_fields=%v", len(c.Fields), c.IDFields)
 			fmt.Printf("Schema %q is valid (%d fields defined)\n", c.DisplayName, len(c.Fields))

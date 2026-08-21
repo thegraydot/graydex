@@ -87,4 +87,4 @@ ci: fmt_check mod_check vet test ## Run all CI checks locally
 
 .PHONY: clean
 clean: ## Remove build artefacts
-	@rm -rf dist/ coverage.out
+	@rm -rf dist/ coverage.out install.sh install.ps1 checksums.txt checksums.txt.sigstore.json
