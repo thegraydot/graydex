@@ -1,0 +1,222 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/spf13/cobra"
+	"github.com/thegraydot/graydex/internal/collection"
+	"github.com/thegraydot/graydex/internal/db"
+	"github.com/thegraydot/graydex/internal/exporter"
+	"github.com/thegraydot/graydex/internal/schema"
+	"github.com/thegraydot/graydex/internal/web"
+)
+
+func newExportCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "export",
+		Short: "Export collection data",
+	}
+	cmd.AddCommand(newExportCSVCmd(), newExportJSONCmd(), newExportWebCmd())
+	return cmd
+}
+
+func newExportCSVCmd() *cobra.Command {
+	var output string
+
+	cmd := &cobra.Command{
+		Use:   "csv <collection>",
+		Short: "Export a collection to CSV",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runExportCSV(args[0], output)
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.csv)")
+	return cmd
+}
+
+func newExportJSONCmd() *cobra.Command {
+	var output string
+
+	cmd := &cobra.Command{
+		Use:   "json <collection>",
+		Short: "Export a collection to JSON",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runExportJSON(args[0], output)
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.json)")
+	return cmd
+}
+
+func newExportWebCmd() *cobra.Command {
+	var output string
+	var names []string
+	var summarise bool
+
+	cmd := &cobra.Command{
+		Use:   "web",
+		Short: "Export collections as a self-contained static web site",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runExportWeb(names, output, summarise)
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "graydex-export", "Output directory")
+	cmd.Flags().StringSliceVarP(&names, "collections", "c", nil, "Collections to include (default: all)")
+	cmd.Flags().BoolVar(&summarise, "summarise", false, "Count identical items together: drop the id column, group matching rows and sum quantity")
+	return cmd
+}
+
+func runExportCSV(name, output string) error {
+	c, database, err := openCollection(name)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+
+	rows, err := db.QueryAll(database, c.Name)
+	if err != nil {
+		return fmt.Errorf("querying collection: %w", err)
+	}
+
+	if output == "" {
+		output = name + ".csv"
+	}
+
+	Verbosef("writing %d row(s) to %s", len(rows), output)
+
+	f, err := os.Create(output)
+	if err != nil {
+		return fmt.Errorf("creating output file: %w", err)
+	}
+	defer f.Close()
+
+	if err := exporter.WriteCSV(f, rows); err != nil {
+		return fmt.Errorf("writing CSV: %w", err)
+	}
+
+	fmt.Printf("Exported %d item(s) to %s\n", len(rows), output)
+	return nil
+}
+
+func runExportJSON(name, output string) error {
+	c, database, err := openCollection(name)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+
+	rows, err := db.QueryAll(database, c.Name)
+	if err != nil {
+		return fmt.Errorf("querying collection: %w", err)
+	}
+
+	if output == "" {
+		output = name + ".json"
+	}
+
+	Verbosef("writing %d row(s) to %s", len(rows), output)
+
+	f, err := os.Create(output)
+	if err != nil {
+		return fmt.Errorf("creating output file: %w", err)
+	}
+	defer f.Close()
+
+	if err := exporter.WriteJSON(f, rows); err != nil {
+		return fmt.Errorf("writing JSON: %w", err)
+	}
+
+	fmt.Printf("Exported %d item(s) to %s\n", len(rows), output)
+	return nil
+}
+
+func runExportWeb(names []string, outputDir string, summarise bool) error {
+	var err error
+	if len(names) == 0 {
+		names, err = collection.List()
+		if err != nil {
+			return fmt.Errorf("listing collections: %w", err)
+		}
+		Verbosef("discovered %d collection(s): %v", len(names), names)
+	}
+
+	if len(names) == 0 {
+		return fmt.Errorf("no collections found")
+	}
+
+	var collectionData []web.CollectionData
+
+	for _, name := range names {
+		c, database, err := openCollection(name)
+		if err != nil {
+			return err
+		}
+
+		rows, err := db.QueryAll(database, c.Name)
+		database.Close()
+		if err != nil {
+			return fmt.Errorf("querying %q: %w", name, err)
+		}
+
+		Verbosef("loaded %d row(s) from %q", len(rows), name)
+
+		data := buildWebData(c, rows)
+		if summarise {
+			data = web.Summarise(data)
+			Verbosef("summarised %q to %d owned-item row(s)", name, len(data.Rows))
+		}
+		collectionData = append(collectionData, data)
+	}
+
+	if err := web.Generate(outputDir, collectionData); err != nil {
+		return fmt.Errorf("generating web export: %w", err)
+	}
+
+	fmt.Printf("Exported %d collection(s) to %s\n", len(names), filepath.Join(outputDir, "index.html"))
+	return nil
+}
+
+// buildWebData builds the web export payload from a collection's schema and rows.
+// Only fields marked web = true in the schema are included, and rows are projected
+// down to those fields so excluded data is never embedded in the generated HTML.
+func buildWebData(c *schema.Collection, rows []map[string]any) web.CollectionData {
+	webFields := schema.WebFields(c)
+
+	cols := []web.Column{{Key: "id", Label: "ID", Type: "string"}}
+	keep := map[string]bool{"id": true}
+
+	for _, f := range webFields {
+		col := web.Column{
+			Key:   f.Name,
+			Label: web.LabelFromName(f.Name),
+			Type:  string(f.Type),
+		}
+		if f.Type == schema.FieldTypeEnum {
+			col.Values = f.Values
+		}
+		cols = append(cols, col)
+		keep[f.Name] = true
+	}
+
+	projected := make([]map[string]any, len(rows))
+	for i, row := range rows {
+		p := make(map[string]any, len(keep))
+		for k, v := range row {
+			if keep[k] {
+				p[k] = v
+			}
+		}
+		projected[i] = p
+	}
+
+	return web.CollectionData{
+		Name:        c.Name,
+		DisplayName: c.DisplayName,
+		Columns:     cols,
+		Rows:        projected,
+	}
+}

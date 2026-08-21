@@ -1,0 +1,80 @@
+# Example schema for a comic book collection.
+# Matches a CSV with the header:
+#   full_barcode,gcd_id,title,year,issue,is_slabbed,grade,supplier,cost,purchase_date,tags,notes
+#
+# Copy to ~/.graydex/comics/schema.toml and edit to suit.
+#
+# Several columns are typed as string rather than int or date because real comic
+# data is irregular: issue numbers like "4 (204)", years that are sometimes blank,
+# and purchase dates recorded as YYYY-MM. Import rejects any value that does not
+# match its declared type, so these are strings to keep valid data importable.
+
+[collection]
+name         = "comics"
+display_name = "Comics"
+
+# Derive deterministic ids from barcode, title and issue so re-importing the
+# same file is safe: existing rows are skipped rather than duplicated.
+id_fields = ["full_barcode", "title", "issue"]
+
+[[fields]]
+name = "full_barcode"
+type = "string"
+web  = false
+
+[[fields]]
+name = "gcd_id"
+type = "string"
+web  = false
+
+[[fields]]
+name     = "title"
+type     = "string"
+required = true
+web      = true
+
+[[fields]]
+name = "year"
+type = "string"
+web  = true
+
+[[fields]]
+name = "issue"
+type = "string"
+web  = true
+
+[[fields]]
+name    = "is_slabbed"
+type    = "bool"
+default = false
+web     = true
+
+[[fields]]
+name = "grade"
+type = "string"
+web  = true
+
+[[fields]]
+name = "supplier"
+type = "string"
+web  = true
+
+[[fields]]
+name = "cost"
+type = "float"
+web  = true
+
+[[fields]]
+name = "purchase_date"
+type = "string"
+web  = false
+
+[[fields]]
+name = "tags"
+type = "string"
+web  = true
+
+[[fields]]
+name = "notes"
+type = "string"
+web  = false

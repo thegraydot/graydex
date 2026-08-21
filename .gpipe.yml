@@ -1,0 +1,18 @@
+binary: graydex
+
+platforms:
+  linux_amd64:
+    path: ./dist/graydex-linux-x86_64
+    name: graydex-linux-x86_64
+  linux_arm64:
+    path: ./dist/graydex-linux-aarch64
+    name: graydex-linux-aarch64
+  darwin_amd64:
+    path: ./dist/graydex-darwin-x86_64
+    name: graydex-darwin-x86_64
+  darwin_arm64:
+    path: ./dist/graydex-darwin-aarch64
+    name: graydex-darwin-aarch64
+  windows_amd64:
+    path: ./dist/graydex-windows-x86_64.exe
+    name: graydex-windows-x86_64.exe
