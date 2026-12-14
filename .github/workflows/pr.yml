@@ -1,17 +1,16 @@
-name: Pull Request
+name: PR
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
     paths:
       - ".github/workflows/**"
       - "**.go"
-      - "internal/web/templates/**"
       - go.mod
       - go.sum
-      - .goreleaser*.yml
-      - .gpipe.yml
       - Makefile
+      - ".goreleaser*.yml"
+      - .gpipe.yml
+      - "internal/web/templates/**"
 
 concurrency:
   group: pr-${{ github.event.pull_request.number }}

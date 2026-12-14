@@ -2,24 +2,23 @@ name: Main
 
 on:
   push:
-    branches:
-      - "main"
+    branches: [main]
     paths:
       - ".github/workflows/**"
       - "**.go"
-      - "internal/web/templates/**"
       - go.mod
       - go.sum
-      - .goreleaser*.yml
-      - .gpipe.yml
       - Makefile
+      - ".goreleaser*.yml"
+      - .gpipe.yml
+      - "internal/web/templates/**"
 
 concurrency:
   group: main-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   lint:
@@ -27,6 +26,7 @@ jobs:
   test:
     uses: ./.github/workflows/test.yml
   prerelease:
-    uses: ./.github/workflows/prerelease.yml
     needs: [lint, test]
-    secrets: inherit
+    uses: ./.github/workflows/prerelease.yml
+    permissions:
+      contents: write
