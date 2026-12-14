@@ -9,8 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/thegraydot/graydex/internal/schema"
 	_ "modernc.org/sqlite"
+
+	"github.com/thegraydot/graydex/internal/schema"
 )
 
 // Open opens or creates a SQLite database at the given path.

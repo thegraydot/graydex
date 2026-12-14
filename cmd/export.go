@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+
 	"github.com/thegraydot/graydex/internal/collection"
 	"github.com/thegraydot/graydex/internal/db"
 	"github.com/thegraydot/graydex/internal/exporter"
