@@ -42,6 +42,11 @@ mod_check: ## Check go.mod and go.sum are tidy
 vet: ## Run go vet
 	@go vet ./...
 
+.PHONY: check_cross
+check_cross: ## Type-check the windows and darwin builds
+	@GOOS=windows go vet ./...
+	@GOOS=darwin go vet ./...
+
 # TEST
 .PHONY: test
 test: ## Run tests with the race detector
@@ -58,6 +63,13 @@ test_coverage: ## Run tests with a coverage report (internal/ only; cmd/ is wiri
 .PHONY: check
 check: ## Validate the embedded web templates render
 	@go test -race -count=1 ./internal/web/...
+
+.PHONY: check_all
+check_all: fmt_check mod_check vet check_cross check ## Run all static checks
+
+.PHONY: vuln
+vuln: ## Scan for known vulnerabilities reachable from this code
+	@go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 # GET
 .PHONY: get_changelog
@@ -83,7 +95,7 @@ get_changelog: ## Print release notes for TAG to stdout (override with TAG=v1.0.
 
 # TASKS
 .PHONY: ci
-ci: fmt_check mod_check vet test ## Run all CI checks locally
+ci: check_all test ## Run all CI checks locally
 
 .PHONY: clean
 clean: ## Remove build artefacts
