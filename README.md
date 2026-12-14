@@ -265,8 +265,8 @@ Every command takes `--help` for its full flag list, and `--verbose` for detail 
 ## Development
 
 ```sh
-make help      # list all targets
-make ci        # fmt_check, mod_check, vet, test
-make build     # build to dist/graydex
-make check     # validate the embedded web templates
+make help         # list all targets
+make ci           # check_all, test
+make build        # build to dist/graydex
+make check_embed  # validate the embedded web templates
 ```
