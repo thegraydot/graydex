@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -14,16 +15,16 @@ import (
 	"github.com/thegraydot/graydex/internal/web"
 )
 
-func newExportCmd() *cobra.Command {
+func (a *App) newExportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Export collection data",
 	}
-	cmd.AddCommand(newExportCSVCmd(), newExportJSONCmd(), newExportWebCmd())
+	cmd.AddCommand(a.newExportCSVCmd(), a.newExportJSONCmd(), a.newExportWebCmd())
 	return cmd
 }
 
-func newExportCSVCmd() *cobra.Command {
+func (a *App) newExportCSVCmd() *cobra.Command {
 	var output string
 
 	cmd := &cobra.Command{
@@ -31,14 +32,14 @@ func newExportCSVCmd() *cobra.Command {
 		Short: "Export a collection to CSV",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runExportCSV(args[0], output)
+			return a.runExportCSV(cmd.OutOrStdout(), args[0], output)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.csv)")
 	return cmd
 }
 
-func newExportJSONCmd() *cobra.Command {
+func (a *App) newExportJSONCmd() *cobra.Command {
 	var output string
 
 	cmd := &cobra.Command{
@@ -46,14 +47,14 @@ func newExportJSONCmd() *cobra.Command {
 		Short: "Export a collection to JSON",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runExportJSON(args[0], output)
+			return a.runExportJSON(cmd.OutOrStdout(), args[0], output)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.json)")
 	return cmd
 }
 
-func newExportWebCmd() *cobra.Command {
+func (a *App) newExportWebCmd() *cobra.Command {
 	var output string
 	var names []string
 	var summarise bool
@@ -62,7 +63,7 @@ func newExportWebCmd() *cobra.Command {
 		Use:   "web",
 		Short: "Export collections as a self-contained static web site",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runExportWeb(names, output, summarise)
+			return a.runExportWeb(cmd.OutOrStdout(), names, output, summarise)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "graydex-export", "Output directory")
@@ -71,8 +72,8 @@ func newExportWebCmd() *cobra.Command {
 	return cmd
 }
 
-func runExportCSV(name, output string) error {
-	c, database, err := openCollection(name)
+func (a *App) runExportCSV(out io.Writer, name, output string) error {
+	c, database, err := a.openCollection(name)
 	if err != nil {
 		return err
 	}
@@ -87,7 +88,7 @@ func runExportCSV(name, output string) error {
 		output = name + ".csv"
 	}
 
-	Verbosef("writing %d row(s) to %s", len(rows), output)
+	a.verbosef("writing %d row(s) to %s", len(rows), output)
 
 	f, err := os.Create(output)
 	if err != nil {
@@ -99,12 +100,12 @@ func runExportCSV(name, output string) error {
 		return fmt.Errorf("writing CSV: %w", err)
 	}
 
-	fmt.Printf("Exported %d item(s) to %s\n", len(rows), output)
+	fmt.Fprintf(out, "Exported %d item(s) to %s\n", len(rows), output)
 	return nil
 }
 
-func runExportJSON(name, output string) error {
-	c, database, err := openCollection(name)
+func (a *App) runExportJSON(out io.Writer, name, output string) error {
+	c, database, err := a.openCollection(name)
 	if err != nil {
 		return err
 	}
@@ -119,7 +120,7 @@ func runExportJSON(name, output string) error {
 		output = name + ".json"
 	}
 
-	Verbosef("writing %d row(s) to %s", len(rows), output)
+	a.verbosef("writing %d row(s) to %s", len(rows), output)
 
 	f, err := os.Create(output)
 	if err != nil {
@@ -131,18 +132,18 @@ func runExportJSON(name, output string) error {
 		return fmt.Errorf("writing JSON: %w", err)
 	}
 
-	fmt.Printf("Exported %d item(s) to %s\n", len(rows), output)
+	fmt.Fprintf(out, "Exported %d item(s) to %s\n", len(rows), output)
 	return nil
 }
 
-func runExportWeb(names []string, outputDir string, summarise bool) error {
+func (a *App) runExportWeb(out io.Writer, names []string, outputDir string, summarise bool) error {
 	var err error
 	if len(names) == 0 {
 		names, err = collection.List()
 		if err != nil {
 			return fmt.Errorf("listing collections: %w", err)
 		}
-		Verbosef("discovered %d collection(s): %v", len(names), names)
+		a.verbosef("discovered %d collection(s): %v", len(names), names)
 	}
 
 	if len(names) == 0 {
@@ -152,7 +153,7 @@ func runExportWeb(names []string, outputDir string, summarise bool) error {
 	var collectionData []web.CollectionData
 
 	for _, name := range names {
-		c, database, err := openCollection(name)
+		c, database, err := a.openCollection(name)
 		if err != nil {
 			return err
 		}
@@ -163,12 +164,12 @@ func runExportWeb(names []string, outputDir string, summarise bool) error {
 			return fmt.Errorf("querying %q: %w", name, err)
 		}
 
-		Verbosef("loaded %d row(s) from %q", len(rows), name)
+		a.verbosef("loaded %d row(s) from %q", len(rows), name)
 
 		data := buildWebData(c, rows)
 		if summarise {
 			data = web.Summarise(data)
-			Verbosef("summarised %q to %d owned-item row(s)", name, len(data.Rows))
+			a.verbosef("summarised %q to %d owned-item row(s)", name, len(data.Rows))
 		}
 		collectionData = append(collectionData, data)
 	}
@@ -177,7 +178,7 @@ func runExportWeb(names []string, outputDir string, summarise bool) error {
 		return fmt.Errorf("generating web export: %w", err)
 	}
 
-	fmt.Printf("Exported %d collection(s) to %s\n", len(names), filepath.Join(outputDir, "index.html"))
+	fmt.Fprintf(out, "Exported %d collection(s) to %s\n", len(names), filepath.Join(outputDir, "index.html"))
 	return nil
 }
 

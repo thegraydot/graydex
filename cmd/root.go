@@ -3,54 +3,61 @@ package cmd
 
 import (
 	"fmt"
-	"os"
+	"io"
 
 	"github.com/spf13/cobra"
 )
 
-// verbose holds the global --verbose flag state, set by the persistent flag on
-// the root command and read by individual subcommands via Verbose and Verbosef.
-var verbose bool
+// ExitCodeError is returned by a command that has already produced its output
+// and needs to set the process exit code itself.
+type ExitCodeError struct{ Code int }
 
-var rootCmd = &cobra.Command{
-	Use:   "graydex",
-	Short: "A CLI tool for tracking personal collections",
-	Long: `graydex tracks any collection you define.
+func (e *ExitCodeError) Error() string { return "" }
+
+// App holds the dependencies shared by every subcommand.
+type App struct {
+	errw    io.Writer
+	verbose bool
+}
+
+// NewRootCmd builds graydex's command tree, writing output to out and errw.
+func NewRootCmd(out, errw io.Writer) *cobra.Command {
+	a := &App{errw: errw}
+
+	root := &cobra.Command{
+		Use:   "graydex",
+		Short: "A CLI tool for tracking personal collections",
+		Long: `graydex tracks any collection you define.
 Collections are configured with a TOML schema in ~/.graydex/<name>/schema.toml.`,
-	SilenceErrors: true,
-	SilenceUsage:  true,
-	Version:       Version,
-}
-
-// Execute runs the root command.
-func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		Version:       Version,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			fmt.Fprint(cmd.ErrOrStderr(), cmd.UsageString())
+			return &ExitCodeError{Code: 1}
+		},
 	}
+	root.SetOut(out)
+	root.SetErr(errw)
+
+	root.PersistentFlags().BoolVarP(&a.verbose, "verbose", "v", false, "Enable verbose output")
+	root.AddCommand(
+		newVersionCmd(),
+		a.newSchemaCmd(),
+		a.newImportCmd(),
+		a.newExportCmd(),
+	)
+	return root
 }
 
-// Verbose reports whether the global --verbose flag was set.
-func Verbose() bool { return verbose }
-
-// Verbosef writes a formatted message to stderr only when --verbose is set.
-func Verbosef(format string, args ...any) {
-	if !verbose {
+// verbosef writes a formatted message to the error writer only when --verbose
+// is set.
+func (a *App) verbosef(format string, args ...any) {
+	if !a.verbose {
 		return
 	}
 	if len(format) == 0 || format[len(format)-1] != '\n' {
 		format += "\n"
 	}
-	fmt.Fprintf(os.Stderr, format, args...)
-}
-
-func init() {
-	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output")
-
-	rootCmd.AddCommand(
-		newVersionCmd(),
-		newSchemaCmd(),
-		newImportCmd(),
-		newExportCmd(),
-	)
+	fmt.Fprintf(a.errw, format, args...)
 }

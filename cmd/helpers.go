@@ -10,13 +10,13 @@ import (
 )
 
 // openCollection loads a collection schema and opens its database, running any pending migrations.
-func openCollection(name string) (*schema.Collection, *sql.DB, error) {
+func (a *App) openCollection(name string) (*schema.Collection, *sql.DB, error) {
 	schemaPath, err := collection.SchemaPath(name)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	Verbosef("loading schema from %s", schemaPath)
+	a.verbosef("loading schema from %s", schemaPath)
 
 	c, err := schema.Load(schemaPath)
 	if err != nil {
@@ -28,7 +28,7 @@ func openCollection(name string) (*schema.Collection, *sql.DB, error) {
 		return nil, nil, err
 	}
 
-	Verbosef("opening database at %s", dbPath)
+	a.verbosef("opening database at %s", dbPath)
 
 	database, err := db.Open(dbPath)
 	if err != nil {

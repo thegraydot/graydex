@@ -3,6 +3,7 @@ package cmd
 import (
 	"database/sql"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -14,7 +15,7 @@ import (
 	"github.com/thegraydot/graydex/internal/schema"
 )
 
-func newImportCmd() *cobra.Command {
+func (a *App) newImportCmd() *cobra.Command {
 	var hasHeader bool
 	var noHeader bool
 	var idOverride string
@@ -43,7 +44,7 @@ overrides the schema's id_fields for this run.`,
 			if hasHeader && noHeader {
 				return fmt.Errorf("--header and --no-header are mutually exclusive")
 			}
-			return runImport(args[0], args[1], hasHeader, noHeader, parseCommaList(idOverride))
+			return a.runImport(cmd.OutOrStdout(), args[0], args[1], hasHeader, noHeader, parseCommaList(idOverride))
 		},
 	}
 
@@ -53,8 +54,8 @@ overrides the schema's id_fields for this run.`,
 	return cmd
 }
 
-func runImport(collectionName, filePath string, hasHeader, noHeader bool, idOverride []string) error {
-	c, database, err := openCollection(collectionName)
+func (a *App) runImport(out io.Writer, collectionName, filePath string, hasHeader, noHeader bool, idOverride []string) error {
+	c, database, err := a.openCollection(collectionName)
 	if err != nil {
 		return err
 	}
@@ -72,12 +73,12 @@ func runImport(collectionName, filePath string, hasHeader, noHeader bool, idOver
 	defer f.Close()
 
 	format := importer.DetectFormat(filePath)
-	Verbosef("parsing %s as %s", filePath, format)
+	a.verbosef("parsing %s as %s", filePath, format)
 
 	opts := importer.Options{Format: format}
 
 	if format == importer.FormatCSV {
-		opts.HasHeader, err = resolveHeaderMode(f, c, hasHeader, noHeader)
+		opts.HasHeader, err = a.resolveHeaderMode(f, c, hasHeader, noHeader)
 		if err != nil {
 			return err
 		}
@@ -89,19 +90,19 @@ func runImport(collectionName, filePath string, hasHeader, noHeader bool, idOver
 	}
 
 	if !result.Valid() {
-		fmt.Printf("Import aborted: %d row(s) failed validation, nothing was written\n\n", len(result.Errors))
+		fmt.Fprintf(out, "Import aborted: %d row(s) failed validation, nothing was written\n\n", len(result.Errors))
 		for _, e := range result.Errors {
-			fmt.Printf("  %s\n", e.Error())
+			fmt.Fprintf(out, "  %s\n", e.Error())
 		}
-		fmt.Printf("\nFix the input data and run the import again.\n")
+		fmt.Fprintf(out, "\nFix the input data and run the import again.\n")
 		return fmt.Errorf("import failed validation")
 	}
 
 	if len(idFields) > 0 {
-		Verbosef("deriving deterministic ids from fields: %s", strings.Join(idFields, ", "))
+		a.verbosef("deriving deterministic ids from fields: %s", strings.Join(idFields, ", "))
 	}
 
-	toInsert, skipped, err := splitNewAndDuplicate(database, c, idFields, result.Rows)
+	toInsert, skipped, err := a.splitNewAndDuplicate(database, c, idFields, result.Rows)
 	if err != nil {
 		return err
 	}
@@ -112,11 +113,11 @@ func runImport(collectionName, filePath string, hasHeader, noHeader bool, idOver
 		}
 	}
 
-	fmt.Printf("Imported %d item(s) into %s", len(toInsert), c.DisplayName)
+	fmt.Fprintf(out, "Imported %d item(s) into %s", len(toInsert), c.DisplayName)
 	if skipped > 0 {
-		fmt.Printf(", skipped %d duplicate(s)", skipped)
+		fmt.Fprintf(out, ", skipped %d duplicate(s)", skipped)
 	}
-	fmt.Println()
+	fmt.Fprintln(out)
 
 	return nil
 }
@@ -125,7 +126,7 @@ func runImport(collectionName, filePath string, hasHeader, noHeader bool, idOver
 // are configured, then partitions the rows into those to insert and those that
 // already exist. Duplicates within the same file are also skipped so they do not
 // cause a primary key violation that would roll back the whole import.
-func splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFields []string, rows []map[string]any) ([]map[string]any, int, error) {
+func (a *App) splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFields []string, rows []map[string]any) ([]map[string]any, int, error) {
 	if len(idFields) == 0 {
 		return rows, 0, nil
 	}
@@ -147,7 +148,7 @@ func splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFields []str
 
 		if seen[id] {
 			skipped++
-			Verbosef("skipped duplicate id=%s within file (%s)", id, describeIDFields(idFields, row))
+			a.verbosef("skipped duplicate id=%s within file (%s)", id, describeIDFields(idFields, row))
 			continue
 		}
 
@@ -157,7 +158,7 @@ func splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFields []str
 		}
 		if exists {
 			skipped++
-			Verbosef("skipped duplicate id=%s already in database (%s)", id, describeIDFields(idFields, row))
+			a.verbosef("skipped duplicate id=%s already in database (%s)", id, describeIDFields(idFields, row))
 			continue
 		}
 
@@ -196,7 +197,7 @@ func parseCommaList(s string) []string {
 
 // resolveHeaderMode determines whether a CSV has a header, honouring explicit
 // flags and falling back to auto-detection.
-func resolveHeaderMode(f *os.File, c *schema.Collection, hasHeader, noHeader bool) (importer.HasHeader, error) {
+func (a *App) resolveHeaderMode(f *os.File, c *schema.Collection, hasHeader, noHeader bool) (importer.HasHeader, error) {
 	switch {
 	case hasHeader:
 		return importer.WithHeader, nil
@@ -208,9 +209,9 @@ func resolveHeaderMode(f *os.File, c *schema.Collection, hasHeader, noHeader boo
 			return importer.WithoutHeader, fmt.Errorf("detecting header: %w", err)
 		}
 		if detected == importer.WithHeader {
-			Verbosef("detected header row (override with --no-header)")
+			a.verbosef("detected header row (override with --no-header)")
 		} else {
-			Verbosef("no header row detected (override with --header)")
+			a.verbosef("no header row detected (override with --header)")
 		}
 		return detected, nil
 	}

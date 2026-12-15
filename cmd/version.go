@@ -14,7 +14,7 @@ func newVersionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "Print the graydex version",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("graydex %s\n", Version)
+			fmt.Fprintf(cmd.OutOrStdout(), "graydex %s\n", Version)
 		},
 	}
 }

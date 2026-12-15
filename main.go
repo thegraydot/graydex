@@ -1,8 +1,22 @@
 // Command graydex tracks personal collections defined by a TOML schema.
 package main
 
-import "github.com/thegraydot/graydex/cmd"
+import (
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/thegraydot/graydex/cmd"
+)
 
 func main() {
-	cmd.Execute()
+	root := cmd.NewRootCmd(os.Stdout, os.Stderr)
+	if err := root.Execute(); err != nil {
+		var ec *cmd.ExitCodeError
+		if errors.As(err, &ec) {
+			os.Exit(ec.Code)
+		}
+		fmt.Fprintf(os.Stderr, "[!] %v\n", err)
+		os.Exit(1)
+	}
 }
