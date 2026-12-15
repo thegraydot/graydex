@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -67,12 +68,12 @@ func (a *App) newSchemaValidateCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 			schemaPath := collection.SchemaPath(a.home, name)
-			a.verbosef("loading schema from %s", schemaPath)
+			a.logger.Debug("loading schema", slog.String("path", schemaPath))
 			c, err := schema.Load(schemaPath)
 			if err != nil {
 				return err
 			}
-			a.verbosef("schema parsed: %d field(s), id_fields=%v", len(c.Fields), c.IDFields)
+			a.logger.Debug("parsed schema", slog.Int("fields", len(c.Fields)), slog.Any("id_fields", c.IDFields))
 			fmt.Fprintf(cmd.ErrOrStderr(), "[*] Schema %q is valid (%d fields defined)\n", c.DisplayName, len(c.Fields))
 			return nil
 		},
@@ -84,7 +85,7 @@ func (a *App) runSchemaInit(status io.Writer, name string) error {
 		return fmt.Errorf("creating collection directory: %w", err)
 	}
 
-	a.verbosef("collection directory: %s", collection.Dir(a.home, name))
+	a.logger.Debug("collection directory", slog.String("path", collection.Dir(a.home, name)))
 
 	schemaPath := collection.SchemaPath(a.home, name)
 

@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -88,7 +89,7 @@ func (a *App) runExportCSV(status io.Writer, name, output string) error {
 		output = name + ".csv"
 	}
 
-	a.verbosef("writing %d row(s) to %s", len(rows), output)
+	a.logger.Debug("writing rows", slog.Int("rows", len(rows)), slog.String("path", output))
 
 	f, err := os.Create(output)
 	if err != nil {
@@ -120,7 +121,7 @@ func (a *App) runExportJSON(status io.Writer, name, output string) error {
 		output = name + ".json"
 	}
 
-	a.verbosef("writing %d row(s) to %s", len(rows), output)
+	a.logger.Debug("writing rows", slog.Int("rows", len(rows)), slog.String("path", output))
 
 	f, err := os.Create(output)
 	if err != nil {
@@ -143,7 +144,7 @@ func (a *App) runExportWeb(status io.Writer, names []string, outputDir string, s
 		if err != nil {
 			return fmt.Errorf("listing collections: %w", err)
 		}
-		a.verbosef("discovered %d collection(s): %v", len(names), names)
+		a.logger.Debug("discovered collections", slog.Any("names", names))
 	}
 
 	if len(names) == 0 {
@@ -164,12 +165,12 @@ func (a *App) runExportWeb(status io.Writer, names []string, outputDir string, s
 			return fmt.Errorf("querying %q: %w", name, err)
 		}
 
-		a.verbosef("loaded %d row(s) from %q", len(rows), name)
+		a.logger.Debug("loaded rows", slog.String("collection", name), slog.Int("rows", len(rows)))
 
 		data := buildWebData(c, rows)
 		if summarise {
 			data = web.Summarise(data)
-			a.verbosef("summarised %q to %d owned-item row(s)", name, len(data.Rows))
+			a.logger.Debug("summarised rows", slog.String("collection", name), slog.Int("rows", len(data.Rows)))
 		}
 		collectionData = append(collectionData, data)
 	}

@@ -161,7 +161,7 @@ graydex schema list
 sqlite3 ~/.graydex/records/records.db "SELECT artist, title FROM records ORDER BY artist;"
 ```
 
-Run `graydex --help` for every command and flag. `--verbose` reports what a command is doing.
+Run `graydex --help` for every command and flag. `--debug` reports what a command is doing.
 
 ## Configuration
 

@@ -4,6 +4,7 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"log/slog"
 
 	"github.com/spf13/cobra"
 )
@@ -16,15 +17,15 @@ func (e *ExitCodeError) Error() string { return "" }
 
 // App holds the dependencies shared by every subcommand.
 type App struct {
-	home    string
-	errw    io.Writer
-	verbose bool
+	home   string
+	debug  bool
+	logger *slog.Logger
 }
 
 // NewRootCmd builds graydex's command tree, keeping collections under home and
 // writing output to out and errw.
 func NewRootCmd(home string, out, errw io.Writer) *cobra.Command {
-	a := &App{home: home, errw: errw}
+	a := &App{home: home}
 
 	root := &cobra.Command{
 		Use:   "graydex",
@@ -34,6 +35,9 @@ Collections are configured with a TOML schema in ~/.graydex/<name>/schema.toml.`
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Version:       Version,
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			a.logger = newLogger(cmd.ErrOrStderr(), a.debug)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			fmt.Fprint(cmd.ErrOrStderr(), cmd.UsageString())
 			return &ExitCodeError{Code: 1}
@@ -42,7 +46,7 @@ Collections are configured with a TOML schema in ~/.graydex/<name>/schema.toml.`
 	root.SetOut(out)
 	root.SetErr(errw)
 
-	root.PersistentFlags().BoolVarP(&a.verbose, "verbose", "v", false, "Enable verbose output")
+	root.PersistentFlags().BoolVar(&a.debug, "debug", false, "write diagnostics to stderr")
 	root.AddCommand(
 		newVersionCmd(),
 		a.newSchemaCmd(),
@@ -52,14 +56,12 @@ Collections are configured with a TOML schema in ~/.graydex/<name>/schema.toml.`
 	return root
 }
 
-// verbosef writes a formatted message to the error writer only when --verbose
-// is set.
-func (a *App) verbosef(format string, args ...any) {
-	if !a.verbose {
-		return
+// newLogger builds the diagnostics logger, at Warn unless --debug asked for
+// Debug.
+func newLogger(w io.Writer, debug bool) *slog.Logger {
+	level := slog.LevelWarn
+	if debug {
+		level = slog.LevelDebug
 	}
-	if len(format) == 0 || format[len(format)-1] != '\n' {
-		format += "\n"
-	}
-	fmt.Fprintf(a.errw, format, args...)
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level}))
 }

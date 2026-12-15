@@ -3,6 +3,7 @@ package cmd
 import (
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"github.com/thegraydot/graydex/internal/collection"
 	"github.com/thegraydot/graydex/internal/db"
@@ -13,7 +14,7 @@ import (
 func (a *App) openCollection(name string) (*schema.Collection, *sql.DB, error) {
 	schemaPath := collection.SchemaPath(a.home, name)
 
-	a.verbosef("loading schema from %s", schemaPath)
+	a.logger.Debug("loading schema", slog.String("path", schemaPath))
 
 	c, err := schema.Load(schemaPath)
 	if err != nil {
@@ -22,7 +23,7 @@ func (a *App) openCollection(name string) (*schema.Collection, *sql.DB, error) {
 
 	dbPath := collection.DBPath(a.home, name)
 
-	a.verbosef("opening database at %s", dbPath)
+	a.logger.Debug("opening database", slog.String("path", dbPath))
 
 	database, err := db.Open(dbPath)
 	if err != nil {

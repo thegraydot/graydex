@@ -57,6 +57,8 @@ func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print the graydex version",
+		// Replaces the root's, so printing the version sets nothing else up.
+		PersistentPreRun: func(*cobra.Command, []string) {},
 		Run: func(cmd *cobra.Command, args []string) {
 			fmt.Fprintf(cmd.OutOrStdout(), "graydex %s\n", Version)
 		},

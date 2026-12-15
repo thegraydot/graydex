@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -73,7 +74,7 @@ func (a *App) runImport(status io.Writer, collectionName, filePath string, hasHe
 	defer f.Close()
 
 	format := importer.DetectFormat(filePath)
-	a.verbosef("parsing %s as %s", filePath, format)
+	a.logger.Debug("parsing file", slog.String("path", filePath), slog.String("format", string(format)))
 
 	opts := importer.Options{Format: format}
 
@@ -98,7 +99,7 @@ func (a *App) runImport(status io.Writer, collectionName, filePath string, hasHe
 	}
 
 	if len(idFields) > 0 {
-		a.verbosef("deriving deterministic ids from fields: %s", strings.Join(idFields, ", "))
+		a.logger.Debug("deriving deterministic ids", slog.Any("fields", idFields))
 	}
 
 	toInsert, skipped, err := a.splitNewAndDuplicate(database, c, idFields, result.Rows)
@@ -147,7 +148,7 @@ func (a *App) splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFie
 
 		if seen[id] {
 			skipped++
-			a.verbosef("skipped duplicate id=%s within file (%s)", id, describeIDFields(idFields, row))
+			a.logger.Debug("skipped duplicate within file", slog.String("id", id), slog.String("fields", describeIDFields(idFields, row)))
 			continue
 		}
 
@@ -157,7 +158,7 @@ func (a *App) splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFie
 		}
 		if exists {
 			skipped++
-			a.verbosef("skipped duplicate id=%s already in database (%s)", id, describeIDFields(idFields, row))
+			a.logger.Debug("skipped duplicate already in database", slog.String("id", id), slog.String("fields", describeIDFields(idFields, row)))
 			continue
 		}
 
@@ -169,7 +170,7 @@ func (a *App) splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFie
 	return toInsert, skipped, nil
 }
 
-// describeIDFields formats the id field values for verbose output.
+// describeIDFields formats the id field values for debug output.
 func describeIDFields(idFields []string, row map[string]any) string {
 	pairs := make([]string, 0, len(idFields))
 	for _, name := range idFields {
@@ -208,9 +209,9 @@ func (a *App) resolveHeaderMode(f *os.File, c *schema.Collection, hasHeader, noH
 			return importer.WithoutHeader, fmt.Errorf("detecting header: %w", err)
 		}
 		if detected == importer.WithHeader {
-			a.verbosef("detected header row (override with --no-header)")
+			a.logger.Debug("detected a header row", slog.String("override", "--no-header"))
 		} else {
-			a.verbosef("no header row detected (override with --header)")
+			a.logger.Debug("detected no header row", slog.String("override", "--header"))
 		}
 		return detected, nil
 	}
