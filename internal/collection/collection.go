@@ -22,57 +22,35 @@ const (
 // ErrValidation is returned when a field value fails validation.
 var ErrValidation = errors.New("validation error")
 
-// Dir returns the path to a named collection directory under ~/.graydex.
-func Dir(name string) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolving home directory: %w", err)
-	}
-	return filepath.Join(home, graydexDir, name), nil
+// Dir returns the path to a named collection directory under home/.graydex.
+func Dir(home, name string) string {
+	return filepath.Join(RootDir(home), name)
 }
 
 // SchemaPath returns the schema.toml path for a named collection.
-func SchemaPath(name string) (string, error) {
-	dir, err := Dir(name)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, schemaFile), nil
+func SchemaPath(home, name string) string {
+	return filepath.Join(Dir(home, name), schemaFile)
 }
 
 // DBPath returns the SQLite database path for a named collection.
-func DBPath(name string) (string, error) {
-	dir, err := Dir(name)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, name+dbFileSuffix), nil
+func DBPath(home, name string) string {
+	return filepath.Join(Dir(home, name), name+dbFileSuffix)
 }
 
-// RootDir returns the ~/.graydex directory path.
-func RootDir() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolving home directory: %w", err)
-	}
-	return filepath.Join(home, graydexDir), nil
+// RootDir returns the .graydex directory under home.
+func RootDir(home string) string {
+	return filepath.Join(home, graydexDir)
 }
 
 // EnsureDir creates the collection directory if it does not exist.
-func EnsureDir(name string) error {
-	dir, err := Dir(name)
-	if err != nil {
-		return err
-	}
-	return os.MkdirAll(dir, 0700)
+func EnsureDir(home, name string) error {
+	return os.MkdirAll(Dir(home, name), 0700)
 }
 
-// List returns the names of all collections that have a schema.toml in ~/.graydex.
-func List() ([]string, error) {
-	root, err := RootDir()
-	if err != nil {
-		return nil, err
-	}
+// List returns the names of all collections that have a schema.toml in
+// home/.graydex.
+func List(home string) ([]string, error) {
+	root := RootDir(home)
 
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {

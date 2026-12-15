@@ -38,7 +38,7 @@ func (a *App) newSchemaListCmd() *cobra.Command {
 		Short: "List all configured collections",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
-			names, err := collection.List()
+			names, err := collection.List(a.home)
 			if err != nil {
 				return err
 			}
@@ -47,12 +47,7 @@ func (a *App) newSchemaListCmd() *cobra.Command {
 				return nil
 			}
 			for _, n := range names {
-				schemaPath, err := collection.SchemaPath(n)
-				if err != nil {
-					fmt.Fprintf(out, "  %s\n", n)
-					continue
-				}
-				c, err := schema.Load(schemaPath)
+				c, err := schema.Load(collection.SchemaPath(a.home, n))
 				if err != nil {
 					fmt.Fprintf(out, "  %s (schema error: %v)\n", n, err)
 					continue
@@ -71,10 +66,7 @@ func (a *App) newSchemaValidateCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
-			schemaPath, err := collection.SchemaPath(name)
-			if err != nil {
-				return err
-			}
+			schemaPath := collection.SchemaPath(a.home, name)
 			a.verbosef("loading schema from %s", schemaPath)
 			c, err := schema.Load(schemaPath)
 			if err != nil {
@@ -88,17 +80,13 @@ func (a *App) newSchemaValidateCmd() *cobra.Command {
 }
 
 func (a *App) runSchemaInit(out io.Writer, name string) error {
-	if err := collection.EnsureDir(name); err != nil {
+	if err := collection.EnsureDir(a.home, name); err != nil {
 		return fmt.Errorf("creating collection directory: %w", err)
 	}
 
-	dir, _ := collection.Dir(name)
-	a.verbosef("collection directory: %s", dir)
+	a.verbosef("collection directory: %s", collection.Dir(a.home, name))
 
-	schemaPath, err := collection.SchemaPath(name)
-	if err != nil {
-		return err
-	}
+	schemaPath := collection.SchemaPath(a.home, name)
 
 	if _, err := os.Stat(schemaPath); err == nil {
 		return fmt.Errorf("schema already exists at %s", schemaPath)

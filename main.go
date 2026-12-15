@@ -10,7 +10,13 @@ import (
 )
 
 func main() {
-	root := cmd.NewRootCmd(os.Stdout, os.Stderr)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[!] %v\n", err)
+		os.Exit(1)
+	}
+
+	root := cmd.NewRootCmd(home, os.Stdout, os.Stderr)
 	if err := root.Execute(); err != nil {
 		var ec *cmd.ExitCodeError
 		if errors.As(err, &ec) {

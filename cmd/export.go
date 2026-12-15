@@ -139,7 +139,7 @@ func (a *App) runExportJSON(out io.Writer, name, output string) error {
 func (a *App) runExportWeb(out io.Writer, names []string, outputDir string, summarise bool) error {
 	var err error
 	if len(names) == 0 {
-		names, err = collection.List()
+		names, err = collection.List(a.home)
 		if err != nil {
 			return fmt.Errorf("listing collections: %w", err)
 		}

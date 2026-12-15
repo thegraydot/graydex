@@ -16,13 +16,15 @@ func (e *ExitCodeError) Error() string { return "" }
 
 // App holds the dependencies shared by every subcommand.
 type App struct {
+	home    string
 	errw    io.Writer
 	verbose bool
 }
 
-// NewRootCmd builds graydex's command tree, writing output to out and errw.
-func NewRootCmd(out, errw io.Writer) *cobra.Command {
-	a := &App{errw: errw}
+// NewRootCmd builds graydex's command tree, keeping collections under home and
+// writing output to out and errw.
+func NewRootCmd(home string, out, errw io.Writer) *cobra.Command {
+	a := &App{home: home, errw: errw}
 
 	root := &cobra.Command{
 		Use:   "graydex",
