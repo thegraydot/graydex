@@ -1,70 +1,86 @@
 SHELL := /bin/bash
 
-BINARY  := graydex
-MODULE  := github.com/thegraydot/graydex
-VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
-LDFLAGS := -s -w -X $(MODULE)/cmd.Version=$(VERSION)
+BINARY    := graydex
+MODULE    := github.com/thegraydot/graydex
+VERSION   := $(shell git describe --tags --always --dirty --match 'v*' 2>/dev/null || echo dev)
+LDFLAGS   := -s -w -X $(MODULE)/cmd.Version=$(VERSION)
+GOIMPORTS := go run golang.org/x/tools/cmd/goimports@latest -local $(MODULE)
 
-TAG ?= $(shell git describe --tags --abbrev=0 2>/dev/null)
+##@ BUILD
 
 .PHONY: help
 help: ## Show this help message
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
+	@awk 'BEGIN {FS = ":.*?## "} /^##@ / {printf "\n%s\n", substr($$0, 5)} \
+		/^[a-zA-Z_-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# BUILD
 .PHONY: build
-build: ## Build the binary to dist/
+build: ## Build the graydex binary into dist/
 	@go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY) .
+	@printf '[*] built dist/%s (version %s)\n' "$(BINARY)" "$(VERSION)"
 
 .PHONY: snapshot
-snapshot: ## Build a snapshot release with goreleaser
-	@goreleaser release --snapshot --clean
+snapshot: ## Build snapshot binaries with goreleaser, as release.yml would
+	@goreleaser build --snapshot --clean
 
-# LINT
-.PHONY: fmt
-fmt: ## Format source files
-	@gofmt -w .
+##@ TEST
 
-.PHONY: fmt_check
-fmt_check: ## Check source files are formatted
-	@out="$$(gofmt -l .)"; \
-	if [[ -n "$$out" ]]; then \
-	  printf 'These files are not gofmt-clean:\n%s\n' "$$out" >&2; \
-	  exit 1; \
-	fi
-
-.PHONY: mod_check
-mod_check: ## Check go.mod and go.sum are tidy
-	@go mod tidy && git diff --exit-code go.mod go.sum
-
-.PHONY: vet
-vet: ## Run go vet
-	@go vet ./...
-
-# TEST
 .PHONY: test
 test: ## Run tests with the race detector
 	@go test -race -count=1 ./...
 
 .PHONY: test_coverage
 test_coverage: ## Run tests with a coverage report (internal/ only; cmd/ is wiring)
-	@go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+	@go test -race -count=1 -tags=integration -coverpkg=./internal/... -coverprofile=coverage.out ./...
 	@go tool cover -func=coverage.out
 	@rm coverage.out
 
+##@ LINT
+
+.PHONY: format
+format: ## Format all Go source and group imports
+	@$(GOIMPORTS) -w .
+
+.PHONY: check_format
+check_format: ## Fail if any file needs formatting
+	@out="$$($(GOIMPORTS) -l .)"; \
+	test -z "$$out" || { printf 'Unformatted Go files:\n%s\n' "$$out" >&2; exit 1; }
+
+.PHONY: check_mod
+check_mod: ## Fail if go.mod/go.sum are not tidy
+	@go mod tidy
+	@git diff --exit-code -- go.mod go.sum || \
+	  { printf 'go.mod/go.sum not tidy; commit the diff\n' >&2; exit 1; }
+
+.PHONY: vet
+vet: ## Run go vet, including the integration-tagged files
+	@go vet ./...
+	@go vet -tags=integration ./...
+
+.PHONY: check_cross
+check_cross: ## Type-check the windows and darwin builds
+	@GOOS=windows go vet ./...
+	@GOOS=darwin go vet ./...
+
 # The binary embeds internal/web/templates, so validating the embedded content
 # means rendering it. The web package's tests are the only thing that does.
-.PHONY: check
-check: ## Validate the embedded web templates render
+.PHONY: check_embed
+check_embed: ## Validate the embedded web templates render
 	@go test -race -count=1 ./internal/web/...
 
-# GET
+.PHONY: check_all
+check_all: check_format check_mod vet check_cross check_embed ## Run all static checks
+
+.PHONY: vuln
+vuln: ## Scan for known vulnerabilities reachable from this code
+	@go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+##@ GET
+
 .PHONY: get_changelog
-get_changelog: ## Print release notes for TAG to stdout (override with TAG=v1.0.0)
+get_changelog: ## Print release notes for TAG to stdout (TAG=v1.0.0)
 	@tag="$(TAG)"; tag="$${tag#v}"; \
 	if [[ -z "$$tag" ]]; then \
-	  printf 'get_changelog: TAG is empty; pass TAG=v1.0.0 or create a git tag\n' >&2; \
+	  printf 'get_changelog: TAG is empty; pass TAG=v1.0.0\n' >&2; \
 	  exit 1; \
 	fi; \
 	notes="$$(awk -v tag="$$tag" ' \
@@ -81,10 +97,16 @@ get_changelog: ## Print release notes for TAG to stdout (override with TAG=v1.0.
 	fi; \
 	printf '%s\n' "$$notes"
 
-# TASKS
+.PHONY: get_version
+get_version: ## Print the version that would be baked into the binary
+	@echo "$(VERSION)"
+
+##@ CI
+
 .PHONY: ci
-ci: fmt_check mod_check vet test ## Run all CI checks locally
+ci: check_all test ## Run everything CI runs
 
 .PHONY: clean
-clean: ## Remove build artefacts
-	@rm -rf dist/ coverage.out install.sh install.ps1 checksums.txt checksums.txt.sigstore.json
+clean: ## Remove the binary and generated release artefacts
+	@rm -rf dist install.sh install.ps1 checksums.txt checksums.txt.sigstore.json coverage.out
+	@printf '[*] cleaned\n'

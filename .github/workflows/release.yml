@@ -1,15 +1,14 @@
 name: Release
 
 on:
-  workflow_call
-
-permissions:
-  contents: write
-  id-token: write
+  workflow_call:
 
 jobs:
   release:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,9 +20,6 @@ jobs:
           check-latest: true
           cache: true
 
-      - name: Extract release notes from CHANGELOG.md
-        run: make get_changelog TAG=${GITHUB_REF_NAME} > /tmp/release-notes.md
-
       - name: Build binaries
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
@@ -32,20 +28,20 @@ jobs:
         env:
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
 
-      - name: Generate install scripts and checksums
-        uses: thomaslaurenson/gpipe@v1
+      - uses: thomaslaurenson/gpipe@v1
         with:
           cosign_sign: true
 
-      - name: Create GitHub release
+      - name: Get changelog
+        run: make get_changelog TAG="${GITHUB_REF_NAME}" > /tmp/release-notes.md
+
+      - name: Create release
         run: |
-          gh release create "${{ github.ref_name }}" \
-            --title "${{ github.ref_name }}" \
-            --notes-file /tmp/release-notes.md \
+          gh release create "${GITHUB_REF_NAME}" \
             dist/graydex-* \
-            install.sh \
-            install.ps1 \
-            checksums.txt \
-            checksums.txt.sigstore.json
+            install.sh install.ps1 \
+            checksums.txt checksums.txt.sigstore.json \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file /tmp/release-notes.md
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}

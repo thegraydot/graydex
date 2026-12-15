@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
 	"github.com/thegraydot/graydex/internal/collection"
 	"github.com/thegraydot/graydex/internal/schema"
 )
