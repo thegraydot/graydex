@@ -44,7 +44,7 @@ overrides the schema's id_fields for this run.`,
 			if hasHeader && noHeader {
 				return fmt.Errorf("--header and --no-header are mutually exclusive")
 			}
-			return a.runImport(cmd.OutOrStdout(), args[0], args[1], hasHeader, noHeader, parseCommaList(idOverride))
+			return a.runImport(cmd.ErrOrStderr(), args[0], args[1], hasHeader, noHeader, parseCommaList(idOverride))
 		},
 	}
 
@@ -54,7 +54,7 @@ overrides the schema's id_fields for this run.`,
 	return cmd
 }
 
-func (a *App) runImport(out io.Writer, collectionName, filePath string, hasHeader, noHeader bool, idOverride []string) error {
+func (a *App) runImport(status io.Writer, collectionName, filePath string, hasHeader, noHeader bool, idOverride []string) error {
 	c, database, err := a.openCollection(collectionName)
 	if err != nil {
 		return err
@@ -90,12 +90,11 @@ func (a *App) runImport(out io.Writer, collectionName, filePath string, hasHeade
 	}
 
 	if !result.Valid() {
-		fmt.Fprintf(out, "Import aborted: %d row(s) failed validation, nothing was written\n\n", len(result.Errors))
-		for _, e := range result.Errors {
-			fmt.Fprintf(out, "  %s\n", e.Error())
+		rows := make([]string, len(result.Errors))
+		for i, e := range result.Errors {
+			rows[i] = "  - " + e.Error()
 		}
-		fmt.Fprintf(out, "\nFix the input data and run the import again.\n")
-		return fmt.Errorf("import failed validation")
+		return fmt.Errorf("import aborted: %d row(s) failed validation, nothing was written\n%s", len(result.Errors), strings.Join(rows, "\n"))
 	}
 
 	if len(idFields) > 0 {
@@ -113,11 +112,11 @@ func (a *App) runImport(out io.Writer, collectionName, filePath string, hasHeade
 		}
 	}
 
-	fmt.Fprintf(out, "Imported %d item(s) into %s", len(toInsert), c.DisplayName)
+	fmt.Fprintf(status, "[+] Imported %d item(s) into %s", len(toInsert), c.DisplayName)
 	if skipped > 0 {
-		fmt.Fprintf(out, ", skipped %d duplicate(s)", skipped)
+		fmt.Fprintf(status, ", skipped %d duplicate(s)", skipped)
 	}
-	fmt.Fprintln(out)
+	fmt.Fprintln(status)
 
 	return nil
 }

@@ -32,7 +32,7 @@ func (a *App) newExportCSVCmd() *cobra.Command {
 		Short: "Export a collection to CSV",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.runExportCSV(cmd.OutOrStdout(), args[0], output)
+			return a.runExportCSV(cmd.ErrOrStderr(), args[0], output)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.csv)")
@@ -47,7 +47,7 @@ func (a *App) newExportJSONCmd() *cobra.Command {
 		Short: "Export a collection to JSON",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.runExportJSON(cmd.OutOrStdout(), args[0], output)
+			return a.runExportJSON(cmd.ErrOrStderr(), args[0], output)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.json)")
@@ -63,7 +63,7 @@ func (a *App) newExportWebCmd() *cobra.Command {
 		Use:   "web",
 		Short: "Export collections as a self-contained static web site",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.runExportWeb(cmd.OutOrStdout(), names, output, summarise)
+			return a.runExportWeb(cmd.ErrOrStderr(), names, output, summarise)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "graydex-export", "Output directory")
@@ -72,7 +72,7 @@ func (a *App) newExportWebCmd() *cobra.Command {
 	return cmd
 }
 
-func (a *App) runExportCSV(out io.Writer, name, output string) error {
+func (a *App) runExportCSV(status io.Writer, name, output string) error {
 	c, database, err := a.openCollection(name)
 	if err != nil {
 		return err
@@ -100,11 +100,11 @@ func (a *App) runExportCSV(out io.Writer, name, output string) error {
 		return fmt.Errorf("writing CSV: %w", err)
 	}
 
-	fmt.Fprintf(out, "Exported %d item(s) to %s\n", len(rows), output)
+	fmt.Fprintf(status, "[+] Exported %d item(s) to %s\n", len(rows), output)
 	return nil
 }
 
-func (a *App) runExportJSON(out io.Writer, name, output string) error {
+func (a *App) runExportJSON(status io.Writer, name, output string) error {
 	c, database, err := a.openCollection(name)
 	if err != nil {
 		return err
@@ -132,11 +132,11 @@ func (a *App) runExportJSON(out io.Writer, name, output string) error {
 		return fmt.Errorf("writing JSON: %w", err)
 	}
 
-	fmt.Fprintf(out, "Exported %d item(s) to %s\n", len(rows), output)
+	fmt.Fprintf(status, "[+] Exported %d item(s) to %s\n", len(rows), output)
 	return nil
 }
 
-func (a *App) runExportWeb(out io.Writer, names []string, outputDir string, summarise bool) error {
+func (a *App) runExportWeb(status io.Writer, names []string, outputDir string, summarise bool) error {
 	var err error
 	if len(names) == 0 {
 		names, err = collection.List(a.home)
@@ -178,7 +178,7 @@ func (a *App) runExportWeb(out io.Writer, names []string, outputDir string, summ
 		return fmt.Errorf("generating web export: %w", err)
 	}
 
-	fmt.Fprintf(out, "Exported %d collection(s) to %s\n", len(names), filepath.Join(outputDir, "index.html"))
+	fmt.Fprintf(status, "[+] Exported %d collection(s) to %s\n", len(names), filepath.Join(outputDir, "index.html"))
 	return nil
 }
 

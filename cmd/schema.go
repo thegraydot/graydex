@@ -27,7 +27,7 @@ func (a *App) newSchemaInitCmd() *cobra.Command {
 		Long:  `Creates ~/.graydex/<name>/schema.toml with a commented skeleton to fill in.`,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.runSchemaInit(cmd.OutOrStdout(), args[0])
+			return a.runSchemaInit(cmd.ErrOrStderr(), args[0])
 		},
 	}
 }
@@ -43,7 +43,7 @@ func (a *App) newSchemaListCmd() *cobra.Command {
 				return err
 			}
 			if len(names) == 0 {
-				fmt.Fprintln(out, "No collections found. Run: graydex schema init <name>")
+				fmt.Fprintln(cmd.ErrOrStderr(), "[*] No collections found. Run: graydex schema init <name>")
 				return nil
 			}
 			for _, n := range names {
@@ -73,13 +73,13 @@ func (a *App) newSchemaValidateCmd() *cobra.Command {
 				return err
 			}
 			a.verbosef("schema parsed: %d field(s), id_fields=%v", len(c.Fields), c.IDFields)
-			fmt.Fprintf(cmd.OutOrStdout(), "Schema %q is valid (%d fields defined)\n", c.DisplayName, len(c.Fields))
+			fmt.Fprintf(cmd.ErrOrStderr(), "[*] Schema %q is valid (%d fields defined)\n", c.DisplayName, len(c.Fields))
 			return nil
 		},
 	}
 }
 
-func (a *App) runSchemaInit(out io.Writer, name string) error {
+func (a *App) runSchemaInit(status io.Writer, name string) error {
 	if err := collection.EnsureDir(a.home, name); err != nil {
 		return fmt.Errorf("creating collection directory: %w", err)
 	}
@@ -96,8 +96,8 @@ func (a *App) runSchemaInit(out io.Writer, name string) error {
 		return fmt.Errorf("writing schema: %w", err)
 	}
 
-	fmt.Fprintf(out, "Created schema at %s\n", schemaPath)
-	fmt.Fprintf(out, "Edit the schema, then run: graydex import %s <file>\n", name)
+	fmt.Fprintf(status, "[+] Created schema at %s\n", schemaPath)
+	fmt.Fprintf(status, "[*] Edit the schema, then run: graydex import %s <file>\n", name)
 	return nil
 }
 

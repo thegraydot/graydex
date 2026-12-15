@@ -46,8 +46,8 @@ Use this for each kind of item you collect. `schema init` writes a commented tem
 
 ```console
 $ graydex schema init records
-Created schema at /home/jdoe/.graydex/records/schema.toml
-Edit the schema, then run: graydex import records <file>
+[+] Created schema at /home/jdoe/.graydex/records/schema.toml
+[*] Edit the schema, then run: graydex import records <file>
 ```
 
 Replace the template with your fields. This schema is for records:
@@ -86,7 +86,7 @@ web     = true
 
 ```console
 $ graydex schema validate records
-Schema "Records" is valid (4 fields defined)
+[*] Schema "Records" is valid (4 fields defined)
 ```
 
 ### Import a file
@@ -102,9 +102,9 @@ Aphex Twin,Windowlicker,Single,1
 
 ```console
 $ graydex import records records.csv
-Imported 3 item(s) into Records
+[+] Imported 3 item(s) into Records
 $ graydex import records records.csv
-Imported 0 item(s) into Records, skipped 3 duplicate(s)
+[+] Imported 0 item(s) into Records, skipped 3 duplicate(s)
 ```
 
 The second run adds nothing, because `id_fields` makes each item's id from its artist and title.
@@ -115,13 +115,9 @@ graydex checks every row before it writes any, so one bad row stops the whole fi
 
 ```console
 $ graydex import records more.csv
-Import aborted: 2 row(s) failed validation, nothing was written
-
-  row 2: field "format": validation error: field "format" must be one of [LP, EP, Single], got "CD"
-  row 3: field "quantity": validation error: field "quantity" expects an integer, got "two"
-
-Fix the input data and run the import again.
-import failed validation
+[!] import aborted: 2 row(s) failed validation, nothing was written
+  - row 2: field "format": validation error: field "format" must be one of [LP, EP, Single], got "CD"
+  - row 3: field "quantity": validation error: field "quantity" expects an integer, got "two"
 ```
 
 Row numbers count the header as row 1.
@@ -132,7 +128,7 @@ Use this to show a collection to someone else. `export web` writes every collect
 
 ```console
 $ graydex export web
-Exported 1 collection(s) to graydex-export/index.html
+[+] Exported 1 collection(s) to graydex-export/index.html
 ```
 
 Open it from disk, or copy the directory to any static host, GitHub Pages included.
