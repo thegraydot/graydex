@@ -91,13 +91,7 @@ func (a *App) runExportCSV(status io.Writer, name, output string) error {
 
 	a.logger.Debug("writing rows", slog.Int("rows", len(rows)), slog.String("path", output))
 
-	f, err := os.Create(output)
-	if err != nil {
-		return fmt.Errorf("creating output file: %w", err)
-	}
-	defer f.Close()
-
-	if err := exporter.WriteCSV(f, rows); err != nil {
+	if err := writeFile(output, func(w io.Writer) error { return exporter.WriteCSV(w, rows) }); err != nil {
 		return fmt.Errorf("writing CSV: %w", err)
 	}
 
@@ -123,13 +117,7 @@ func (a *App) runExportJSON(status io.Writer, name, output string) error {
 
 	a.logger.Debug("writing rows", slog.Int("rows", len(rows)), slog.String("path", output))
 
-	f, err := os.Create(output)
-	if err != nil {
-		return fmt.Errorf("creating output file: %w", err)
-	}
-	defer f.Close()
-
-	if err := exporter.WriteJSON(f, rows); err != nil {
+	if err := writeFile(output, func(w io.Writer) error { return exporter.WriteJSON(w, rows) }); err != nil {
 		return fmt.Errorf("writing JSON: %w", err)
 	}
 
@@ -181,6 +169,22 @@ func (a *App) runExportWeb(status io.Writer, names []string, outputDir string, s
 
 	fmt.Fprintf(status, "[+] Exported %d collection(s) to %s\n", len(names), filepath.Join(outputDir, "index.html"))
 	return nil
+}
+
+// writeFile creates path and fills it with write. The close error is kept
+// because closing is where a failed write to a file can still surface, and
+// dropping it would report a cut-short file as exported.
+func writeFile(path string, write func(io.Writer) error) (err error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
+	return write(f)
 }
 
 // buildWebData builds the web export payload from a collection's schema and rows.
