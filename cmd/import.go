@@ -87,7 +87,7 @@ func (a *App) runImport(status io.Writer, collectionName, filePath string, hasHe
 
 	result, err := importer.Parse(f, c, opts)
 	if err != nil {
-		return fmt.Errorf("parsing %s: %w", filePath, err)
+		return fmt.Errorf("parsing %q: %w", filePath, err)
 	}
 
 	if !result.Valid() {
@@ -109,7 +109,7 @@ func (a *App) runImport(status io.Writer, collectionName, filePath string, hasHe
 
 	if len(toInsert) > 0 {
 		if err := db.InsertBatch(database, c.Name, toInsert); err != nil {
-			return fmt.Errorf("import failed: %w", err)
+			return err
 		}
 	}
 
@@ -154,7 +154,7 @@ func (a *App) splitNewAndDuplicate(database *sql.DB, c *schema.Collection, idFie
 
 		exists, err := db.Exists(database, c.Name, id)
 		if err != nil {
-			return nil, 0, fmt.Errorf("checking row %s: %w", id, err)
+			return nil, 0, fmt.Errorf("checking row %q: %w", id, err)
 		}
 		if exists {
 			skipped++

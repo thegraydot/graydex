@@ -111,8 +111,9 @@ func TestCoerceValue(t *testing.T) {
 				if err == nil {
 					t.Errorf("CoerceValue() expected error, got nil")
 				}
-				if !errors.Is(err, ErrValidation) {
-					t.Errorf("CoerceValue() expected ErrValidation, got %v", err)
+				var ve *ValidationError
+				if !errors.As(err, &ve) || ve.Field != tc.field.Name {
+					t.Errorf("CoerceValue() expected a ValidationError for %q, got %v", tc.field.Name, err)
 				}
 				return
 			}

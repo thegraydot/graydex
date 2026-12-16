@@ -19,8 +19,15 @@ const (
 	dbFileSuffix = ".db"
 )
 
-// ErrValidation is returned when a field value fails validation.
-var ErrValidation = errors.New("validation error")
+// ValidationError reports a field value that does not fit the field's schema.
+type ValidationError struct {
+	Field  string
+	Reason string
+}
+
+func (e *ValidationError) Error() string {
+	return fmt.Sprintf("field %q %s", e.Field, e.Reason)
+}
 
 // Dir returns the path to a named collection directory under home/.graydex.
 func Dir(home, name string) string {
@@ -73,13 +80,19 @@ func List(home string) ([]string, error) {
 	return names, nil
 }
 
+// invalid builds the ValidationError for a value of f that fails because of
+// reason.
+func invalid(f schema.Field, reason string) error {
+	return &ValidationError{Field: f.Name, Reason: reason}
+}
+
 // CoerceValue converts a raw string input into the appropriate Go type for the given field.
 func CoerceValue(f schema.Field, raw string) (any, error) {
 	raw = strings.TrimSpace(raw)
 
 	if raw == "" {
 		if f.Required {
-			return nil, fmt.Errorf("%w: field %q is required", ErrValidation, f.Name)
+			return nil, invalid(f, "is required")
 		}
 		if f.Default != nil {
 			return f.Default, nil
@@ -94,14 +107,14 @@ func CoerceValue(f schema.Field, raw string) (any, error) {
 	case schema.FieldTypeInt:
 		v, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("%w: field %q expects an integer, got %q", ErrValidation, f.Name, raw)
+			return nil, invalid(f, fmt.Sprintf("expects an integer, got %q", raw))
 		}
 		return v, nil
 
 	case schema.FieldTypeFloat:
 		v, err := strconv.ParseFloat(raw, 64)
 		if err != nil {
-			return nil, fmt.Errorf("%w: field %q expects a number, got %q", ErrValidation, f.Name, raw)
+			return nil, invalid(f, fmt.Sprintf("expects a number, got %q", raw))
 		}
 		return v, nil
 
@@ -112,13 +125,13 @@ func CoerceValue(f schema.Field, raw string) (any, error) {
 		case "false", "no", "0", "n":
 			return false, nil
 		default:
-			return nil, fmt.Errorf("%w: field %q expects true/false, got %q", ErrValidation, f.Name, raw)
+			return nil, invalid(f, fmt.Sprintf("expects true/false, got %q", raw))
 		}
 
 	case schema.FieldTypeDate:
 		t, err := time.Parse("2006-01-02", raw)
 		if err != nil {
-			return nil, fmt.Errorf("%w: field %q expects a date in YYYY-MM-DD format, got %q", ErrValidation, f.Name, raw)
+			return nil, invalid(f, fmt.Sprintf("expects a date in YYYY-MM-DD format, got %q", raw))
 		}
 		return t.Format("2006-01-02"), nil
 
@@ -128,7 +141,7 @@ func CoerceValue(f schema.Field, raw string) (any, error) {
 				return v, nil
 			}
 		}
-		return nil, fmt.Errorf("%w: field %q must be one of [%s], got %q", ErrValidation, f.Name, strings.Join(f.Values, ", "), raw)
+		return nil, invalid(f, fmt.Sprintf("must be one of [%s], got %q", strings.Join(f.Values, ", "), raw))
 	}
 
 	return raw, nil

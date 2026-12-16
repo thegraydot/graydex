@@ -116,8 +116,8 @@ graydex checks every row before it writes any, so one bad row stops the whole fi
 ```console
 $ graydex import records more.csv
 [!] import aborted: 2 row(s) failed validation, nothing was written
-  - row 2: field "format": validation error: field "format" must be one of [LP, EP, Single], got "CD"
-  - row 3: field "quantity": validation error: field "quantity" expects an integer, got "two"
+  - row 2: field "format" must be one of [LP, EP, Single], got "CD"
+  - row 3: field "quantity" expects an integer, got "two"
 ```
 
 Row numbers count the header as row 1.

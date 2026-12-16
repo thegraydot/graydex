@@ -90,7 +90,7 @@ func (a *App) runSchemaInit(status io.Writer, name string) error {
 	schemaPath := collection.SchemaPath(a.home, name)
 
 	if _, err := os.Stat(schemaPath); err == nil {
-		return fmt.Errorf("schema already exists at %s", schemaPath)
+		return fmt.Errorf("schema already exists at %q", schemaPath)
 	}
 
 	if err := os.WriteFile(schemaPath, skeletonSchema(name), 0600); err != nil {
