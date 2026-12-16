@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -10,104 +12,94 @@ import (
 	"github.com/thegraydot/graydex/internal/schema"
 )
 
-func newSchemaCmd() *cobra.Command {
+func (a *App) newSchemaCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "schema",
 		Short: "Manage collection schemas",
 	}
-	cmd.AddCommand(newSchemaInitCmd(), newSchemaListCmd(), newSchemaValidateCmd())
+	cmd.AddCommand(a.newSchemaInitCmd(), a.newSchemaListCmd(), a.newSchemaValidateCmd())
 	return cmd
 }
 
-func newSchemaInitCmd() *cobra.Command {
+func (a *App) newSchemaInitCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "init <name>",
 		Short: "Initialise a new collection schema",
 		Long:  `Creates ~/.graydex/<name>/schema.toml with a commented skeleton to fill in.`,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSchemaInit(args[0])
+			return a.runSchemaInit(cmd.ErrOrStderr(), args[0])
 		},
 	}
 }
 
-func newSchemaListCmd() *cobra.Command {
+func (a *App) newSchemaListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List all configured collections",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			names, err := collection.List()
+			out := cmd.OutOrStdout()
+			names, err := collection.List(a.home)
 			if err != nil {
 				return err
 			}
 			if len(names) == 0 {
-				fmt.Println("No collections found. Run: graydex schema init <name>")
+				fmt.Fprintln(cmd.ErrOrStderr(), "[*] No collections found. Run: graydex schema init <name>")
 				return nil
 			}
 			for _, n := range names {
-				schemaPath, err := collection.SchemaPath(n)
+				c, err := schema.Load(collection.SchemaPath(a.home, n))
 				if err != nil {
-					fmt.Printf("  %s\n", n)
+					fmt.Fprintf(out, "  %s (schema error: %v)\n", n, err)
 					continue
 				}
-				c, err := schema.Load(schemaPath)
-				if err != nil {
-					fmt.Printf("  %s (schema error: %v)\n", n, err)
-					continue
-				}
-				fmt.Printf("  %-20s %s  (%d fields)\n", n, c.DisplayName, len(c.Fields))
+				fmt.Fprintf(out, "  %-20s %s  (%d fields)\n", n, c.DisplayName, len(c.Fields))
 			}
 			return nil
 		},
 	}
 }
 
-func newSchemaValidateCmd() *cobra.Command {
+func (a *App) newSchemaValidateCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "validate <name>",
-		Short: "Validate a collection schema",
-		Args:  cobra.ExactArgs(1),
+		Use:               "validate <name>",
+		Short:             "Validate a collection schema",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: a.completeCollection,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
-			schemaPath, err := collection.SchemaPath(name)
-			if err != nil {
-				return err
-			}
-			Verbosef("loading schema from %s", schemaPath)
+			schemaPath := collection.SchemaPath(a.home, name)
+			a.logger.Debug("loading schema", slog.String("path", schemaPath))
 			c, err := schema.Load(schemaPath)
 			if err != nil {
 				return err
 			}
-			Verbosef("schema parsed: %d field(s), id_fields=%v", len(c.Fields), c.IDFields)
-			fmt.Printf("Schema %q is valid (%d fields defined)\n", c.DisplayName, len(c.Fields))
+			a.logger.Debug("parsed schema", slog.Int("fields", len(c.Fields)), slog.Any("id_fields", c.IDFields))
+			fmt.Fprintf(cmd.ErrOrStderr(), "[*] Schema %q is valid (%d fields defined)\n", c.DisplayName, len(c.Fields))
 			return nil
 		},
 	}
 }
 
-func runSchemaInit(name string) error {
-	if err := collection.EnsureDir(name); err != nil {
+func (a *App) runSchemaInit(status io.Writer, name string) error {
+	if err := collection.EnsureDir(a.home, name); err != nil {
 		return fmt.Errorf("creating collection directory: %w", err)
 	}
 
-	dir, _ := collection.Dir(name)
-	Verbosef("collection directory: %s", dir)
+	a.logger.Debug("collection directory", slog.String("path", collection.Dir(a.home, name)))
 
-	schemaPath, err := collection.SchemaPath(name)
-	if err != nil {
-		return err
-	}
+	schemaPath := collection.SchemaPath(a.home, name)
 
 	if _, err := os.Stat(schemaPath); err == nil {
-		return fmt.Errorf("schema already exists at %s", schemaPath)
+		return fmt.Errorf("schema already exists at %q", schemaPath)
 	}
 
 	if err := os.WriteFile(schemaPath, skeletonSchema(name), 0600); err != nil {
 		return fmt.Errorf("writing schema: %w", err)
 	}
 
-	fmt.Printf("Created schema at %s\n", schemaPath)
-	fmt.Printf("Edit the schema, then run: graydex import %s <file>\n", name)
+	fmt.Fprintf(status, "[+] Created schema at %s\n", schemaPath)
+	fmt.Fprintf(status, "[*] Edit the schema, then run: graydex import %s <file>\n", name)
 	return nil
 }
 

@@ -57,7 +57,7 @@ type pageData struct {
 // empty .nojekyll file. The directory can be served by any static host: open
 // index.html directly from disk, or push the directory to GitHub Pages, Netlify,
 // Cloudflare Pages, or an S3 bucket with no build step.
-func Generate(outputDir string, collections []CollectionData) error {
+func Generate(outputDir string, collections []CollectionData) (err error) {
 	if err := os.MkdirAll(outputDir, 0755); err != nil {
 		return fmt.Errorf("creating output directory: %w", err)
 	}
@@ -101,7 +101,11 @@ func Generate(outputDir string, collections []CollectionData) error {
 	if err != nil {
 		return fmt.Errorf("creating output file: %w", err)
 	}
-	defer out.Close()
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("closing output file: %w", cerr)
+		}
+	}()
 
 	if err := tmpl.Execute(out, pd); err != nil {
 		return fmt.Errorf("executing template: %w", err)

@@ -275,6 +275,7 @@ nonsense_option = true
 			if !errors.Is(err, ErrInvalidSchema) {
 				t.Errorf("Load() error = %v, want it to wrap ErrInvalidSchema", err)
 			}
+			// The message is the check: it names the key the user has to fix
 			if !strings.Contains(err.Error(), tc.wantKey) {
 				t.Errorf("Load() error = %v, want it to name %q", err, tc.wantKey)
 			}

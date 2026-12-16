@@ -217,7 +217,7 @@ func mapRow(raw map[string]string, c *schema.Collection) (map[string]any, error)
 
 		coerced, err := collection.CoerceValue(f, rawVal)
 		if err != nil {
-			return nil, fmt.Errorf("field %q: %w", f.Name, err)
+			return nil, err
 		}
 		if coerced != nil {
 			values[f.Name] = coerced

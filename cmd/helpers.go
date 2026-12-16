@@ -3,6 +3,7 @@ package cmd
 import (
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	"github.com/thegraydot/graydex/internal/collection"
 	"github.com/thegraydot/graydex/internal/db"
@@ -10,25 +11,19 @@ import (
 )
 
 // openCollection loads a collection schema and opens its database, running any pending migrations.
-func openCollection(name string) (*schema.Collection, *sql.DB, error) {
-	schemaPath, err := collection.SchemaPath(name)
-	if err != nil {
-		return nil, nil, err
-	}
+func (a *App) openCollection(name string) (*schema.Collection, *sql.DB, error) {
+	schemaPath := collection.SchemaPath(a.home, name)
 
-	Verbosef("loading schema from %s", schemaPath)
+	a.logger.Debug("loading schema", slog.String("path", schemaPath))
 
 	c, err := schema.Load(schemaPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("loading schema for %q: %w", name, err)
 	}
 
-	dbPath, err := collection.DBPath(name)
-	if err != nil {
-		return nil, nil, err
-	}
+	dbPath := collection.DBPath(a.home, name)
 
-	Verbosef("opening database at %s", dbPath)
+	a.logger.Debug("opening database", slog.String("path", dbPath))
 
 	database, err := db.Open(dbPath)
 	if err != nil {

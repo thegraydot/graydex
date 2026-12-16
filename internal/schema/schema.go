@@ -100,7 +100,7 @@ type SchemaDiff struct {
 // Load reads and parses a schema TOML file at the given path.
 func Load(path string) (*Collection, error) {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return nil, fmt.Errorf("%w: %s", ErrSchemaNotFound, path)
+		return nil, fmt.Errorf("%w: %q", ErrSchemaNotFound, path)
 	}
 
 	var doc schemaDoc

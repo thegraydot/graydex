@@ -3,54 +3,65 @@ package cmd
 
 import (
 	"fmt"
-	"os"
+	"io"
+	"log/slog"
 
 	"github.com/spf13/cobra"
 )
 
-// verbose holds the global --verbose flag state, set by the persistent flag on
-// the root command and read by individual subcommands via Verbose and Verbosef.
-var verbose bool
+// ExitCodeError is returned by a command that has already produced its output
+// and needs to set the process exit code itself.
+type ExitCodeError struct{ Code int }
 
-var rootCmd = &cobra.Command{
-	Use:   "graydex",
-	Short: "A CLI tool for tracking personal collections",
-	Long: `graydex tracks any collection you define.
+func (e *ExitCodeError) Error() string { return "" }
+
+// App holds the dependencies shared by every subcommand.
+type App struct {
+	home   string
+	debug  bool
+	logger *slog.Logger
+}
+
+// NewRootCmd builds graydex's command tree, keeping collections under home and
+// writing output to out and errw.
+func NewRootCmd(home string, out, errw io.Writer) *cobra.Command {
+	a := &App{home: home}
+
+	root := &cobra.Command{
+		Use:   "graydex",
+		Short: "A CLI tool for tracking personal collections",
+		Long: `graydex tracks any collection you define.
 Collections are configured with a TOML schema in ~/.graydex/<name>/schema.toml.`,
-	SilenceErrors: true,
-	SilenceUsage:  true,
-	Version:       Version,
-}
-
-// Execute runs the root command.
-func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		Version:       Version,
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			a.logger = newLogger(cmd.ErrOrStderr(), a.debug)
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			fmt.Fprint(cmd.ErrOrStderr(), cmd.UsageString())
+			return &ExitCodeError{Code: 1}
+		},
 	}
-}
+	root.SetOut(out)
+	root.SetErr(errw)
 
-// Verbose reports whether the global --verbose flag was set.
-func Verbose() bool { return verbose }
-
-// Verbosef writes a formatted message to stderr only when --verbose is set.
-func Verbosef(format string, args ...any) {
-	if !verbose {
-		return
-	}
-	if len(format) == 0 || format[len(format)-1] != '\n' {
-		format += "\n"
-	}
-	fmt.Fprintf(os.Stderr, format, args...)
-}
-
-func init() {
-	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output")
-
-	rootCmd.AddCommand(
+	root.PersistentFlags().BoolVar(&a.debug, "debug", false, "write diagnostics to stderr")
+	root.AddCommand(
 		newVersionCmd(),
-		newSchemaCmd(),
-		newImportCmd(),
-		newExportCmd(),
+		a.newSchemaCmd(),
+		a.newImportCmd(),
+		a.newExportCmd(),
 	)
+	return root
+}
+
+// newLogger builds the diagnostics logger, at Warn unless --debug asked for
+// Debug.
+func newLogger(w io.Writer, debug bool) *slog.Logger {
+	level := slog.LevelWarn
+	if debug {
+		level = slog.LevelDebug
+	}
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level}))
 }
