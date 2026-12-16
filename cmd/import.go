@@ -40,7 +40,19 @@ If the collection schema declares id_fields, each row's id is derived
 deterministically from those field values, so re-running the same import
 skips rows that already exist instead of duplicating them. The --id flag
 overrides the schema's id_fields for this run.`,
-		Args: cobra.ExactArgs(2),
+		Example: `  # Import a CSV, detecting whether its first row is a header
+  graydex import records records.csv
+
+  # Import a JSON array of objects
+  graydex import records records.json
+
+  # Import a CSV whose first row is data, mapping columns by position
+  graydex import records records.csv --no-header
+
+  # Make each item's id from its artist and title for this import
+  graydex import records records.csv --id artist,title`,
+		Args:              cobra.ExactArgs(2),
+		ValidArgsFunction: a.completeImport,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if hasHeader && noHeader {
 				return fmt.Errorf("--header and --no-header are mutually exclusive")
@@ -49,9 +61,9 @@ overrides the schema's id_fields for this run.`,
 		},
 	}
 
-	cmd.Flags().BoolVar(&hasHeader, "header", false, "CSV has a header row")
-	cmd.Flags().BoolVar(&noHeader, "no-header", false, "CSV has no header row (positional mapping)")
-	cmd.Flags().StringVar(&idOverride, "id", "", "Comma-separated field names to use as the deterministic id (overrides schema id_fields)")
+	cmd.Flags().BoolVar(&hasHeader, "header", false, "treat the first CSV row as a header")
+	cmd.Flags().BoolVar(&noHeader, "no-header", false, "treat the first CSV row as data, mapping columns by position")
+	cmd.Flags().StringVar(&idOverride, "id", "", "comma-separated fields to make each id from, overriding the schema's id_fields")
 	return cmd
 }
 

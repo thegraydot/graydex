@@ -62,9 +62,10 @@ func (a *App) newSchemaListCmd() *cobra.Command {
 
 func (a *App) newSchemaValidateCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "validate <name>",
-		Short: "Validate a collection schema",
-		Args:  cobra.ExactArgs(1),
+		Use:               "validate <name>",
+		Short:             "Validate a collection schema",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: a.completeCollection,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 			schemaPath := collection.SchemaPath(a.home, name)

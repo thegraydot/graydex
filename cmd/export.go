@@ -29,14 +29,15 @@ func (a *App) newExportCSVCmd() *cobra.Command {
 	var output string
 
 	cmd := &cobra.Command{
-		Use:   "csv <collection>",
-		Short: "Export a collection to CSV",
-		Args:  cobra.ExactArgs(1),
+		Use:               "csv <collection>",
+		Short:             "Export a collection to CSV",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: a.completeCollection,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runExportCSV(cmd.ErrOrStderr(), args[0], output)
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.csv)")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output file, defaulting to <collection>.csv")
 	return cmd
 }
 
@@ -44,14 +45,15 @@ func (a *App) newExportJSONCmd() *cobra.Command {
 	var output string
 
 	cmd := &cobra.Command{
-		Use:   "json <collection>",
-		Short: "Export a collection to JSON",
-		Args:  cobra.ExactArgs(1),
+		Use:               "json <collection>",
+		Short:             "Export a collection to JSON",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: a.completeCollection,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runExportJSON(cmd.ErrOrStderr(), args[0], output)
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file path (default: <collection>.json)")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output file, defaulting to <collection>.json")
 	return cmd
 }
 
@@ -67,9 +69,10 @@ func (a *App) newExportWebCmd() *cobra.Command {
 			return a.runExportWeb(cmd.ErrOrStderr(), names, output, summarise)
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "graydex-export", "Output directory")
-	cmd.Flags().StringSliceVarP(&names, "collections", "c", nil, "Collections to include (default: all)")
-	cmd.Flags().BoolVar(&summarise, "summarise", false, "Count identical items together: drop the id column, group matching rows and sum quantity")
+	cmd.Flags().StringVarP(&output, "output", "o", "graydex-export", "output directory")
+	cmd.Flags().StringSliceVarP(&names, "collections", "c", nil, "collections to include, defaulting to all of them")
+	cmd.Flags().BoolVar(&summarise, "summarise", false, "count identical items together: drop the id column, group matching rows and sum quantity")
+	_ = cmd.RegisterFlagCompletionFunc("collections", a.completeCollectionList)
 	return cmd
 }
 
